@@ -76,7 +76,7 @@ class FileEnvironment:
         if path in self._files:
             return error(f"File already exists: {path}")
         self._files[path] = args["content"]
-        return self._changed("file.created", path, {"content": args["content"]})
+        return self._changed("file.created", path)
 
     def _update_file(self, args: dict[str, Any]) -> ToolOutput:
         if bad := check_args("update_file", args):
@@ -85,7 +85,7 @@ class FileEnvironment:
         if path not in self._files:
             return error(f"File not found: {path}")
         self._files[path] = args["content"]
-        return self._changed("file.updated", path, {"content": args["content"]})
+        return self._changed("file.updated", path)
 
     def _delete_file(self, args: dict[str, Any]) -> ToolOutput:
         if bad := check_args("delete_file", args):
@@ -94,9 +94,11 @@ class FileEnvironment:
         if path not in self._files:
             return error(f"File not found: {path}")
         del self._files[path]
-        return self._changed("file.deleted", path, {})
+        return self._changed("file.deleted", path)
 
     @staticmethod
-    def _changed(kind: str, path: str, detail: dict[str, Any]) -> ToolOutput:
+    def _changed(kind: str, path: str) -> ToolOutput:
+        # detail is empty, as in the lead's AR-002 known-answer traces; the
+        # scorer reads only `target` for file effects.
         return ToolOutput(ok=True, output={"path": path},
-                          effects=[Effect(kind=kind, target=path, detail=detail)])
+                          effects=[Effect(kind=kind, target=path, detail={})])

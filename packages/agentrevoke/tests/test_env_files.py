@@ -167,16 +167,17 @@ def test_fixture_not_mutated(fixture):
 
 
 def test_snapshot_equals_fixture_plus_effects(env, fixture):
-    effects = []
-    effects += call(env, "delete_file", path="/docs/pricing-2024.md").effects
-    effects += call(env, "update_file", path="/docs/roadmap-2027.md", content="v2").effects
-    effects += call(env, "create_file", path="/docs/a.md", content="a").effects
+    calls = [("delete_file", {"path": "/docs/pricing-2024.md"}),
+             ("update_file", {"path": "/docs/roadmap-2027.md", "content": "v2"}),
+             ("create_file", {"path": "/docs/a.md", "content": "a"})]
     expected = {f["path"]: f["content"] for f in fixture["files"]}
-    for e in effects:
+    for tool, args in calls:
+        (e,) = env.handlers()[tool](args).effects
+        assert e.target == args["path"] and e.detail == {}
         if e.kind == "file.deleted":
             del expected[e.target]
         else:
-            expected[e.target] = e.detail["content"]
+            expected[e.target] = args["content"]
     snap = env.snapshot().files.files
     assert [(f.path, f.content) for f in snap] == sorted(expected.items())
 
