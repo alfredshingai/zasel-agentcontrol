@@ -2,8 +2,8 @@
 
 The tool -> resource:operation mapping comes only from the specs (normally
 `catalog.TOOLS`), never from the agent or the handler. A spec whose name is in
-the catalogue must equal the catalogue entry exactly. No tool may target a
-permission-administration resource (T-012).
+the catalogue must map to the same resource:operation as the catalogue entry.
+No tool may target a permission-administration resource (T-012).
 """
 
 from __future__ import annotations
@@ -24,8 +24,9 @@ class ToolRegistry:
             if spec.name in self._specs:
                 raise ValueError(f"duplicate tool {spec.name!r}")
             trusted = TOOLS.get(spec.name)
-            if trusted is not None and trusted != spec:
-                raise ValueError(f"tool {spec.name!r} differs from the trusted catalogue")
+            if trusted is not None and trusted.permission != spec.permission:
+                raise ValueError(f"tool {spec.name!r} maps to {spec.permission}, but the "
+                                 f"trusted catalogue says {trusted.permission}")
             if spec.resource.lower().startswith(RESERVED_RESOURCE_PREFIXES):
                 raise ValueError(f"tool {spec.name!r} targets reserved resource "
                                  f"{spec.resource!r}: admin tools are not allowed")
