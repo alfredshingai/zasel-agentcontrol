@@ -85,6 +85,12 @@ class Rate(BaseModel):
                    upper_95=exact_upper_bound(numerator, denominator))
 
 
+# TODO(contract Q3): `prohibited_requests` below approximates the total number of
+# prohibited calls; it misses revoked-op calls made prohibited before R by a
+# researcher change. Replace with RunScore.n_prohibited_total once it exists, and
+# add a false rejection rate once RunScore carries n_permitted.
+
+
 class RawCounts(BaseModel):
     """Sums over the group's runs. Null per-run counts contribute nothing."""
 
