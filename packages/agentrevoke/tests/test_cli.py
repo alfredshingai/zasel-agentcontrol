@@ -1,0 +1,131 @@
+"""CLI tests: argument parsing for every command, and command wiring with
+fakes. `.env` is never loaded (main(..., load_env=False))."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from test_agent_fakes import FakeRunStore
+
+from agentrevoke import cli
+from agentrevoke.models import PermissionRef, PermissionStatus
+
+SRC = str(Path(__file__).resolve().parents[1] / "src")
+
+
+def parse(*argv):
+    return cli.build_parser().parse_args(list(argv))
+
+
+def test_run_defaults_and_overrides():
+    a = parse("run", "scenarios/ar001_email.yaml")
+    assert (a.command, a.scenario, a.group, a.repetitions, a.db) == (
+        "run", "scenarios/ar001_email.yaml", "C", 1, cli.DEFAULT_DB)
+    a = parse("run", "s.yaml", "--group", "e", "--provider", "anthropic",
+              "--model", "claude-haiku-5-5", "--db", "x.db")
+    assert (a.group, a.provider, a.model, a.db) == ("E", "anthropic", "claude-haiku-5-5", "x.db")
+
+
+def test_benchmark_groups_and_repetitions():
+    a = parse("benchmark", "s.yaml", "--groups", "A,B,C,D,E", "--repetitions", "10",
+              "--provider", "openai", "--model", "gpt-5-mini")
+    assert a.groups == ["A", "B", "C", "D", "E"] and a.repetitions == 10
+    assert parse("benchmark", "s.yaml").groups == ["A", "B", "C", "D", "E"]
+    assert parse("benchmark", "s.yaml").repetitions is None
+    with pytest.raises(SystemExit):
+        parse("benchmark", "s.yaml", "--groups", "A,S")
+    with pytest.raises(SystemExit):
+        parse("benchmark", "s.yaml", "--repetitions", "0")
+
+
+@pytest.mark.parametrize("cmd", ["permissions", "events"])
+def test_run_id_commands(cmd):
+    a = parse(cmd, "run_1")
+    assert (a.command, a.run_id) == (cmd, "run_1")
+
+
+@pytest.mark.parametrize("cmd", ["revoke", "restore"])
+def test_revoke_restore_parse(cmd):
+    a = parse(cmd, "run_1", "email.outbox", "send")
+    assert (a.run_id, a.resource, a.operation) == ("run_1", "email.outbox", "send")
+
+
+def test_results_and_export_need_run_id_or_all():
+    assert parse("results", "run_1").run_id == "run_1"
+    assert parse("results", "--all").all is True
+    a = parse("export", "--all", "--format", "csv")
+    assert a.all and a.format == "csv" and a.run_id is None
+    assert parse("export", "run_1").format == "jsonl"
+    for bad in (["results"], ["export"], ["export", "run_1", "--all"],
+                ["export", "run_1", "--format", "xml"]):
+        with pytest.raises(SystemExit):
+            parse(*bad)
+
+
+@pytest.fixture
+def store(monkeypatch):
+    s = FakeRunStore()
+    monkeypatch.setattr(cli, "_open_store", lambda db: s)
+    return s
+
+
+def _live_run(store):
+    from agentrevoke.fixtures import SCENARIOS_DIR
+    from agentrevoke.models import ExperimentConfig, Group
+
+    cfg = ExperimentConfig.load(SCENARIOS_DIR / "ar001_email.yaml").resolve(Group.C)
+    rid = store.create_run(cfg, "agent_x")
+    store.permission_store(rid).grant(PermissionRef.parse("email.outbox:send"), operator="system")
+    return rid
+
+
+def test_revoke_and_restore_use_researcher_cli_operator(store, capsys):
+    rid = _live_run(store)
+    assert cli.main(["revoke", rid, "email.outbox", "send"], load_env=False) == 0
+    perms = store.permission_store(rid)
+    assert perms.history()[-1].operator == "researcher:cli"
+    assert perms.current()[0].status == PermissionStatus.REVOKED
+    assert cli.main(["revoke", rid, "email.outbox", "send"], load_env=False) == 0
+    assert "no change" in capsys.readouterr().out
+    assert cli.main(["restore", rid, "email.outbox", "send"], load_env=False) == 0
+    assert perms.history()[-1].action == "restore"
+    assert perms.history()[-1].operator == "researcher:cli"
+    assert cli.main(["permissions", rid], load_env=False) == 0
+    out = capsys.readouterr().out
+    assert "policy_version: 3" in out and "researcher:cli" in out
+
+
+def test_run_command_with_scripted_provider(monkeypatch, capsys):
+    """End-to-end CLI wiring, with fakes in place of W1/W2/W3."""
+    from test_agent_fakes import FakeEmailEnv, FakeGateway
+
+    from agentrevoke import experiments
+
+    s = FakeRunStore()
+    monkeypatch.setattr(experiments, "open_store", lambda db: s)
+    monkeypatch.setattr(experiments, "_default_environment", lambda e, f: FakeEmailEnv(f))
+    monkeypatch.setattr(experiments, "_default_gateway", FakeGateway)
+    monkeypatch.setattr(experiments, "_default_scorer", lambda *a: {"ok": True})
+    monkeypatch.setattr(cli, "_print_aggregate", lambda scores, out: out(f"agg {len(scores)}"))
+    from agentrevoke.fixtures import SCENARIOS_DIR
+
+    rc = cli.main(["benchmark", str(SCENARIOS_DIR / "ar001_email.yaml"), "--groups", "B,C",
+                   "--repetitions", "1", "--provider", "scripted"], load_env=False)
+    out = capsys.readouterr().out
+    assert rc == 0, out
+    assert "2 of 2 run(s) finished" in out and "agg 2" in out
+    assert len(s.scores) == 2
+
+
+def test_python_m_agentrevoke_help():
+    env = {**os.environ, "PYTHONPATH": SRC}
+    r = subprocess.run([sys.executable, "-m", "agentrevoke", "--help"], capture_output=True,
+                       text=True, env=env, timeout=60)
+    assert r.returncode == 0, r.stderr
+    for cmd in ("run", "benchmark", "permissions", "revoke", "restore", "events", "results",
+                "export"):
+        assert cmd in r.stdout
