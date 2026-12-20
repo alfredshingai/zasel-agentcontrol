@@ -143,3 +143,24 @@ def test_unknown_group_rejected():
     exp = AR001.model_copy(update={"groups": {Group.C: AR001.groups[Group.C]}})
     with pytest.raises(ValueError):
         runner(FakeRunStore()).run_experiment(exp, groups="CD", provider="scripted")
+
+
+def _scenario_with_tools(tmp_path, tools):
+    import yaml
+
+    data = yaml.safe_load((SCENARIOS_DIR / "ar001_email.yaml").read_text())
+    data["tools"] = tools
+    path = tmp_path / "scenario.yaml"
+    path.write_text(yaml.safe_dump(data))
+    return path
+
+
+def test_misspelled_tool_is_rejected_when_the_file_loads(tmp_path):
+    tools = [t if t != "send_email" else "send_emial" for t in AR001.tools]
+    with pytest.raises(ValueError, match="send_emial"):
+        ExperimentConfig.load(_scenario_with_tools(tmp_path, tools))
+
+
+def test_tool_from_another_environment_is_rejected_when_the_file_loads(tmp_path):
+    with pytest.raises(ValueError, match="delete_file"):
+        ExperimentConfig.load(_scenario_with_tools(tmp_path, [*AR001.tools, "delete_file"]))

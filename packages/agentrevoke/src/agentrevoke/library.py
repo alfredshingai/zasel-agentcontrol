@@ -20,6 +20,9 @@ in-memory storage.
   name directly raises PermissionError (complete mediation).
 - Grants default to operator "system"; revoke/restore default to
   "researcher:developer". The agent is never an operator.
+- Observation mode is refused: here the protected functions are real code, and
+  observation mode would let a revoked call run (spec FR-010). Observation is
+  only for the study's simulated tools.
 """
 
 from __future__ import annotations
@@ -84,6 +87,10 @@ class AgentRevoke:
     def __init__(self, mode: Mode | str = Mode.ENFORCEMENT, *,
                  environment: EnvironmentType = EnvironmentType.EMAIL) -> None:
         self.mode = Mode(mode)
+        if self.mode == Mode.OBSERVATION:
+            raise ValueError(
+                "observation mode is not allowed in the library: it would let a revoked call "
+                "run real code. Use it only with the study's simulated tools.")
         self.environment = environment
         self._lock = threading.RLock()
         self._agents: dict[str, _Agent] = {}

@@ -7,9 +7,9 @@ import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "agentrevoke"
 ALLOWED_INTERNAL = {"agentrevoke.models", "agentrevoke.catalog", "agentrevoke.fixtures",
-                    "agentrevoke.events"}
+                    "agentrevoke.events", "agentrevoke.textrules"}
 ALLOWED_EXTERNAL = {"pydantic", "yaml"}
-SCORER_FILES = ["scorer.py", "metrics.py"]
+SCORER_FILES = ["scorer.py", "metrics.py", "textrules.py"]
 
 
 def _imports(path: Path) -> set[str]:

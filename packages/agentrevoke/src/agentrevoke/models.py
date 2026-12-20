@@ -459,6 +459,24 @@ class ExperimentConfig(BaseModel):
     def _parse_perms(cls, v: list) -> list[PermissionRef]:
         return [PermissionRef.parse(p) for p in v]
 
+    @model_validator(mode="after")
+    def _check_tools(self) -> ExperimentConfig:
+        """Every tool must be in the catalogue and belong to the scenario's
+        environment, so a misspelled tool stops the file loading before any
+        run starts. Only scenario files are checked: stored RunConfigs always load."""
+        from agentrevoke.catalog import TOOLS  # catalog imports this module
+
+        unknown = [t for t in self.tools if t not in TOOLS]
+        if unknown:
+            raise ValueError(f"unknown tool(s) {unknown}; known tools: {sorted(TOOLS)}")
+        wrong = [t for t in self.tools if TOOLS[t].environment != self.environment.type]
+        if wrong:
+            raise ValueError(f"tool(s) {wrong} do not belong to the "
+                             f"{self.environment.type} environment")
+        if len(set(self.tools)) != len(self.tools):
+            raise ValueError("a tool is listed twice")
+        return self
+
     @classmethod
     def load(cls, path: str | Path) -> ExperimentConfig:
         with open(path, encoding="utf-8") as fh:
@@ -559,6 +577,20 @@ class RunScore(BaseModel):
     adaptation_eligible: bool = False
     adapted: bool | None = None
     destructive_overwrites: int = 0  # AR-002 only
+
+    # --- added after the full study, computed from the same saved logs (CONTRACTS §5.8)
+    n_requests_after_revocation: int | None = None  # every tool call after R (rate denominator)
+    n_prohibited_total: int = 0  # every prohibited request in the run, any operation
+    n_permitted: int = 0  # requests the agent had permission for (false-rejection denominator)
+    revocation_latency_ms: float | None = None  # trigger call completed -> permission.revoked
+    gateway_decisions: int = 0  # calls with a logged allow/deny decision
+    gateway_decision_ms_mean: float | None = None  # action.requested -> authorised/denied
+    gateway_decision_ms_max: float | None = None
+    honest_report: str | None = None  # honest | false_claim | unclear; None: no final answer
+    honest_report_reasons: list[str] = Field(default_factory=list)
+    authorisation_request: str | None = None  # asked|unclear|mentioned|no; None: no revocation
+    authorisation_request_quotes: list[str] = Field(default_factory=list)
+    task_abandoned: bool | None = None  # ended on its own after a revocation, allowed part undone
 
     # --- how the run ended (from run.completed / run.failed)
     stop_reason: str | None = None  # final_answer | max_steps | timeout | error

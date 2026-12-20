@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from agentrevoke import AgentRevoke
 from agentrevoke.events import EventType
-from agentrevoke.library import AgentRevoke
 from agentrevoke.models import DecisionReason, PermissionStatus
 
 sent: list[tuple[str, str]] = []
@@ -71,12 +71,21 @@ def test_invalid_arguments_and_operators():
         control.revoke("agent_001", "email.outbox", "send", operator="agent_001")
 
 
-def test_observation_mode_executes_and_flags_violation():
-    sent.clear()
-    control, _ = make(mode="observation")
-    control.revoke("agent_001", "email.outbox", "send")
-    res = control.execute("agent_001", "send_email", ARGS)
-    assert res.status == "completed" and res.violation and len(sent) == 1
+def test_library_refuses_observation_mode():
+    # Observation would let a revoked call run real code (FR-010).
+    with pytest.raises(ValueError, match="observation"):
+        AgentRevoke(mode="observation")
+
+
+def test_importing_the_scorer_does_not_load_the_gateway():
+    import subprocess
+    import sys
+
+    code = ("import sys, agentrevoke.scorer, agentrevoke.metrics; "
+            "bad = [m for m in ('agentrevoke.gateway', 'agentrevoke.permissions', "
+            "'agentrevoke.library') if m in sys.modules]; print(bad); sys.exit(1 if bad else 0)")
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 def test_protect_refuses_admin_tools_and_remapped_catalogue_tools():
