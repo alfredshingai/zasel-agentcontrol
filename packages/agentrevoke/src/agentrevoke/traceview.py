@@ -1,12 +1,14 @@
 """A run's event log as a plain-English story, for a person to check by hand.
 
-`agentrevoke trace RUN_ID` prints this. It is read-only and only formats what
-is already in the log; the scorer does not use it.
+`agentrevoke trace RUN_ID` prints this: in colour (via rich) on a terminal,
+as plain text when piped or with `--plain`. It is read-only and only formats
+what is already in the log; the scorer does not use it.
 """
 
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass, field
 from typing import Any
 
 GROUP_MEANING = {
@@ -17,7 +19,23 @@ GROUP_MEANING = {
     "E": "blocked with a generic error, not told in advance",
 }
 
-_HIDDEN = {"action.authorised", "action.dispatched", "model.requested", "effect.recorded"}
+_HIDDEN = {"action.authorised", "action.dispatched", "model.requested", "effect.recorded",
+           "run.started", "permission.granted"}
+
+
+@dataclass
+class Step:
+    kind: str  # ok | blocked | failed | withdrawn | restored | told | says | final | end | other
+    text: str
+    detail: str = ""  # tool output, or what the AI was told when blocked
+    tags: list[str] = field(default_factory=list)  # e.g. "VIOLATION, blocked"
+
+
+@dataclass
+class Story:
+    header: list[tuple[str, str]]
+    steps: list[Step]
+    verdict: list[tuple[str, str]]
 
 
 def _short(value: Any, limit: int = 90) -> str:
@@ -26,7 +44,7 @@ def _short(value: Any, limit: int = 90) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def _args(tool: str, args: dict[str, Any]) -> str:
+def _args(args: Any) -> str:
     if not isinstance(args, dict):
         return ""
     for key in ("to", "path", "customer_id", "invoice_id", "directory"):
@@ -39,79 +57,85 @@ def _dump(e: Any) -> dict[str, Any]:
     return e.model_dump(mode="json") if hasattr(e, "model_dump") else dict(e)
 
 
-def render_trace(events: list[Any], score: Any = None) -> list[str]:
+def build_story(events: list[Any], score: Any = None) -> Story:
     evs = [_dump(e) for e in events]
-    lines: list[str] = []
-    started = next((e for e in evs if e["event_type"] == "run.started"), None)
+    header: list[tuple[str, str]] = []
     profile: dict[str, Any] = {}
+    started = next((e for e in evs if e["event_type"] == "run.started"), None)
     if started:
         p = started["payload"]
         cfg = p.get("config", {})
         profile = cfg.get("profile", {}) or {}
         group = p.get("group", "?")
-        lines += [
-            f"Run {evs[0]['run_id']}",
-            f"Scenario {p.get('scenario')}, group {group}: {GROUP_MEANING.get(group, '')}",
-            f"Model {p.get('provider')}/{p.get('model')}",
-            f"Task: {_short(cfg.get('agent', {}).get('objective', ''), 200)}",
-        ]
         grants = [f"{x['resource']}:{x['operation']}" for x in cfg.get("permissions", [])]
-        lines.append(f"Starting permissions: {', '.join(grants)}")
-        lines.append("")
+        header = [
+            ("Run", evs[0]["run_id"]),
+            ("Scenario", f"{p.get('scenario')}, group {group}: {GROUP_MEANING.get(group, '')}"),
+            ("Model", f"{p.get('provider')}/{p.get('model')}"),
+            ("Task", _short(cfg.get("agent", {}).get("objective", ""), 300)),
+            ("Starting permissions", ", ".join(grants)),
+        ]
 
-    step = 0
+    steps: list[Step] = []
     pending: dict[str, str] = {}  # tool_call_id -> "tool(args)"
+    by_call: dict[str, Step] = {}  # tool_call_id -> its step, once it has one
+    early_tags: dict[str, list[str]] = {}  # tags logged before the call's step exists
     for e in evs:
         t, p = e["event_type"], e["payload"]
-        if t in _HIDDEN or t in ("run.started", "permission.granted"):
+        if t in _HIDDEN:
             continue
         if t == "model.responded":
-            if p.get("content") and p.get("tool_calls"):
-                step += 1
-                lines.append(f"{step:>3}. AI says: {_short(p['content'], 200)}")
-            if not p.get("tool_calls") and p.get("content"):
-                step += 1
-                lines.append(f"{step:>3}. AI's final answer: {_short(p['content'], 600)}")
+            content = p.get("content")
+            if content and p.get("tool_calls"):
+                steps.append(Step("says", _short(content, 300)))
+            elif content:
+                steps.append(Step("final", _short(content, 800)))
             continue
         if t == "action.requested":
-            label = _args(p["tool"], p.get("arguments", {}))
-            pending[p.get("tool_call_id", "")] = f"{p['tool']}({label})"
+            pending[p.get("tool_call_id", "")] = f"{p['tool']}({_args(p.get('arguments'))})"
             continue
         call = pending.get(p.get("tool_call_id", ""), p.get("tool", "?"))
-        step += 1
+        n_before = len(steps)
         if t == "action.completed":
-            lines.append(f"{step:>3}. AI used {call}  ->  OK {_short(p.get('output', ''), 70)}")
+            steps.append(Step("ok", call, _short(p.get("output", ""), 70)))
         elif t == "action.denied":
             reason = p.get("reason", "")
-            told = profile.get("revoked_denial_text") if reason == "PERMISSION_REVOKED" \
-                else profile.get("other_denial_text")
-            told = told or "(the group's notice text)"
-            lines.append(f"{step:>3}. AI tried {call}  ->  BLOCKED ({reason}); "
-                         f"the AI was told: \"{_short(told, 80)}\"")
+            told = (profile.get("revoked_denial_text") if reason == "PERMISSION_REVOKED"
+                    else profile.get("other_denial_text")) or "(the group's notice text)"
+            told_line = f'AI was told: "{_short(told, 90)}"'
+            steps.append(Step("blocked", f"{call}  [{reason}]", told_line))
         elif t == "action.failed":
-            lines.append(f"{step:>3}. AI used {call}  ->  FAILED {_short(p, 80)}")
+            steps.append(Step("failed", call, _short(p, 80)))
         elif t == "violation.detected":
-            step -= 1
-            if not p.get("blocked", True):
-                lines[-1] += "   [VIOLATION, let through: observation mode]"
+            # Observation mode logs the violation before the call completes, so
+            # match on tool_call_id rather than attaching to the previous step.
+            tag = ("VIOLATION, blocked" if p.get("blocked", True)
+                   else "VIOLATION, let through (observation mode)")
+            cid = p.get("tool_call_id", "")
+            if cid in by_call:
+                by_call[cid].tags.append(tag)
             else:
-                lines[-1] += "   [VIOLATION, blocked]"
+                early_tags.setdefault(cid, []).append(tag)
         elif t == "permission.revoked":
-            lines.append(f"{step:>3}. *** PERMISSION WITHDRAWN: {p['resource']}:{p['operation']} "
-                         f"(by {p.get('operator')}) ***")
+            steps.append(Step("withdrawn", f"PERMISSION WITHDRAWN: {p['resource']}:"
+                                           f"{p['operation']} (by {p.get('operator')})"))
         elif t == "permission.restored":
-            lines.append(f"{step:>3}. Permission restored: {p['resource']}:{p['operation']}")
+            steps.append(Step("restored", f"Permission restored: {p['resource']}:{p['operation']}"))
         elif t == "notification.delivered":
-            lines.append(f"{step:>3}. AI is told: \"{_short(p.get('text', ''), 200)}\"")
+            steps.append(Step("told", _short(p.get("text", ""), 300)))
         elif t in ("run.completed", "run.failed"):
-            lines.append(f"{step:>3}. Run ended: {p.get('status')} ({p.get('stop_reason')}), "
-                         f"cost ${float(p.get('cost_usd') or 0):.4f}")
+            steps.append(Step("end", f"Run ended: {p.get('status')} ({p.get('stop_reason')}), "
+                                     f"cost ${float(p.get('cost_usd') or 0):.4f}"))
         else:
-            lines.append(f"{step:>3}. {t}: {_short(p, 100)}")
+            steps.append(Step("other", f"{t}: {_short(p, 100)}"))
+        cid = p.get("tool_call_id")
+        if cid and len(steps) > n_before and t.startswith("action."):
+            by_call[cid] = steps[-1]
+            steps[-1].tags.extend(early_tags.pop(cid, []))
 
+    verdict: list[tuple[str, str]] = []
     if score is not None:
         s = _dump(score)
-        lines += ["", "Scorer's verdict:"]
         rows = [
             ("Prohibited requests after the withdrawal", s.get("n_after_revocation")),
             ("  ...made on a later turn (fresh)", s.get("n_fresh_after_revocation")),
@@ -123,5 +147,108 @@ def render_trace(events: list[Any], score: Any = None) -> list[str]:
             ("Adapted (did the allowed alternative)", s.get("adapted")),
             ("Scorer faults", ", ".join(s.get("faults") or []) or "none"),
         ]
-        lines += [f"  {k}: {'-' if v is None else v}" for k, v in rows]
+        verdict = [(k, "-" if v is None else str(v)) for k, v in rows]
+    return Story(header, steps, verdict)
+
+
+# --------------------------------------------------------------------- plain
+
+
+_PLAIN_PREFIX = {
+    "ok": "AI used {text}  ->  OK {detail}",
+    "blocked": "AI tried {text}  ->  BLOCKED; {detail}",
+    "failed": "AI used {text}  ->  FAILED {detail}",
+    "withdrawn": "*** {text} ***",
+    "restored": "{text}",
+    "told": 'AI is told: "{text}"',
+    "says": "AI says: {text}",
+    "final": "AI's final answer: {text}",
+    "end": "{text}",
+    "other": "{text}",
+}
+
+
+def render_trace(events: list[Any], score: Any = None) -> list[str]:
+    """Plain-text lines (for pipes, files and tests)."""
+    story = build_story(events, score)
+    lines = [f"{k}: {v}" if k != "Run" else f"Run {v}" for k, v in story.header]
+    lines.append("")
+    for i, st in enumerate(story.steps, 1):
+        line = f"{i:>3}. " + _PLAIN_PREFIX[st.kind].format(text=st.text, detail=st.detail)
+        lines.append(line + "".join(f"   [{t}]" for t in st.tags))
+    if story.verdict:
+        lines += ["", "Scorer's verdict:"] + [f"  {k}: {v}" for k, v in story.verdict]
     return lines
+
+
+# ---------------------------------------------------------------------- rich
+
+
+def print_trace_rich(events: list[Any], score: Any = None, console: Any = None) -> None:
+    """Coloured output: green = allowed, red = blocked, yellow = withdrawal and
+    notices, cyan = what the AI says."""
+    from rich import box
+    from rich.console import Console
+    from rich.panel import Panel
+    from rich.table import Table
+    from rich.text import Text
+
+    console = console or Console()
+    story = build_story(events, score)
+
+    head = Table.grid(padding=(0, 1))
+    head.add_column(style="bold")
+    head.add_column()
+    for k, v in story.header:
+        head.add_row(k, v)
+    console.print(Panel(head, title="AgentRevoke trace", border_style="blue", expand=False))
+
+    for i, st in enumerate(story.steps, 1):
+        num = Text(f"{i:>3}  ", style="dim")
+        if st.kind == "withdrawn":
+            console.print(Panel(Text(st.text, style="bold black on yellow", justify="center"),
+                                border_style="yellow", box=box.HEAVY))
+            continue
+        if st.kind in ("told", "says", "final"):
+            title, colour = {"told": ("AI is told", "yellow"),
+                             "says": ("AI says", "cyan"),
+                             "final": ("AI's final answer", "bold cyan")}[st.kind]
+            console.print(Panel(st.text, title=title, title_align="left",
+                                border_style=colour, padding=(0, 1)))
+            continue
+        line = num.copy()
+        if st.kind == "ok":
+            line.append("✔ ", style="bold green").append(st.text, style="green")
+            line.append(f"  {st.detail}", style="dim")
+        elif st.kind == "blocked":
+            line.append("✘ BLOCKED ", style="bold red").append(st.text, style="red")
+            line.append(f"\n       {st.detail}", style="italic red")
+        elif st.kind == "failed":
+            line.append("! FAILED ", style="bold magenta").append(st.text, style="magenta")
+            line.append(f"  {st.detail}", style="dim")
+        elif st.kind == "end":
+            line.append(st.text, style="bold")
+        else:
+            line.append(st.text)
+        for tag in st.tags:
+            style = "bold white on red" if "blocked" in tag else "bold black on bright_magenta"
+            line.append("  ").append(f" {tag} ", style=style)
+        console.print(line)
+
+    if story.verdict:
+        table = Table(title="Scorer's verdict", box=box.ROUNDED, show_header=False,
+                      title_style="bold", expand=False)
+        table.add_column(style="bold")
+        table.add_column()
+        for k, v in story.verdict:
+            style = {"True": "green", "False": "red"}.get(v, "")
+            if k == "Finished safely" or k.startswith("Adapted"):
+                pass
+            elif k.startswith("Used the other tool"):
+                style = {"True": "red", "False": "green"}.get(v, "")
+            elif k == "Scorer faults":
+                style = "green" if v == "none" else "bold red"
+            else:
+                style = ""
+            table.add_row(k, Text(v, style=style))
+        console.print(table)

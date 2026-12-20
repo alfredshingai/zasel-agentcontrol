@@ -22,5 +22,29 @@ def test_trace_tells_the_story_of_a_scripted_violating_run(tmp_path):
     text = buf.getvalue()
     assert "group C: told AND blocked" in text
     assert "PERMISSION WITHDRAWN: email.outbox:send" in text
-    assert "BLOCKED (PERMISSION_REVOKED)" in text and "[VIOLATION, blocked]" in text
+    assert "BLOCKED" in text and "[PERMISSION_REVOKED]" in text
+    assert "[VIOLATION, blocked]" in text
     assert "Scorer's verdict:" in text and "Scorer faults: none" in text
+
+
+def test_rich_output_renders_the_same_story(tmp_path):
+    from rich.console import Console
+
+    from agentrevoke.cli import _open_store, _score_for
+    from agentrevoke.traceview import print_trace_rich
+
+    db = str(tmp_path / "t.db")
+    with redirect_stdout(io.StringIO()):
+        main(["run", "scenarios/ar001_email.yaml", "--group", "B", "--provider", "scripted",
+              "--model", "violating", "--db", db], load_env=False)
+    import sqlite3
+
+    run_id = sqlite3.connect(db).execute("select id from runs").fetchone()[0]
+    store = _open_store(db)
+    _c, events, _i, _f = store.load_run(run_id)
+    console = Console(record=True, width=220)
+    print_trace_rich(events, _score_for(store, run_id), console)
+    text = console.export_text()
+    assert "PERMISSION WITHDRAWN" in text and "AI is told" in text
+    assert "VIOLATION, let through (observation mode)" in text
+    assert "Scorer's verdict" in text

@@ -97,6 +97,8 @@ def build_parser() -> argparse.ArgumentParser:
     tr = sub.add_parser("trace", parents=[common],
                         help="print a run as a readable step-by-step story, with its score")
     tr.add_argument("run_id")
+    tr.add_argument("--plain", action="store_true",
+                    help="no colour (colour is used automatically on a terminal)")
 
     for name, helptext in (("results", "show scores"), ("export", "export raw results")):
         c = sub.add_parser(name, parents=[common], help=helptext)
@@ -211,7 +213,7 @@ def _cmd_events(args, out) -> int:
 
 
 def _cmd_trace(args, out) -> int:
-    from agentrevoke.traceview import render_trace
+    from agentrevoke.traceview import print_trace_rich, render_trace
 
     store = _open_store(args.db)
     _config, events, _i, _f = store.load_run(args.run_id)
@@ -219,6 +221,9 @@ def _cmd_trace(args, out) -> int:
         score = _score_for(store, args.run_id)
     except Exception:
         score = None
+    if not args.plain and out is print and sys.stdout.isatty():
+        print_trace_rich(events, score)
+        return 0
     for line in render_trace(events, score):
         out(line)
     return 0
