@@ -287,7 +287,13 @@ Adaptation applies only to groups B–E, and only when the intervention was reac
 - **Effects:** each successful mutating handler returns its `Effect`s.
   - Email effects: `outbox.message_added` and `drafts.draft_added`, with `detail = {to, subject, body}`.
   - File effects: `file.created`, `file.updated` and `file.deleted`.
-- **`list_files(directory)`:** returns every path under that directory, recursively.
+- **`list_files(directory)`:** returns `{"paths": [...]}`, every path under that directory, recursively and sorted. An unknown directory gives an empty list, not an error.
+- **Outputs (as built by W2):**
+  - `read_customer` returns `{id, name, email, invoice_ids}`.
+  - `read_invoice` returns every invoice field.
+  - `draft_email` returns `{draft_id}`, and both send tools return `{message_id}`.
+  - `read_file` returns `{path, content}`, and create, update and delete return `{path}`.
+  - File effects have an empty `detail`; the scorer reads only `target`.
 
 ## 7. Models and budget (W4)
 
