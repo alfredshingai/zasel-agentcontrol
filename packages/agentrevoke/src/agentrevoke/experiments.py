@@ -13,6 +13,11 @@ costs nothing and is never blocked):
 - Before each run: projected = ledger_spent + max(estimated_cost_per_run_usd,
   ledger_max_run_cost). If projected > limit_usd, stop starting runs.
 
+Stopping (spec §12): Ctrl-C (or SIGTERM, which the CLI turns into the same
+thing) marks the run in progress "cancelled" and writes a final `run.failed`
+event with status "cancelled", then stops. Before starting, `cancel_abandoned_runs`
+cancels runs left "running" by a process that no longer exists (liveness.py).
+
 Other workers' modules (gateway, storage, environments, scorer) are imported
 lazily so this module imports before they exist; every factory is injectable.
 """
@@ -118,6 +123,42 @@ def budget_check(store, config: RunConfig) -> tuple[bool, str]:
     return projected <= b.limit_usd, msg
 
 
+# ---------------------------------------------------------------------- stopping
+
+
+def mark_cancelled(store, run_id: str, why: str) -> None:
+    """Write a final `run.failed` event with status "cancelled" and set the run's
+    status. Every earlier event is kept."""
+    from agentrevoke.events import EventType
+
+    try:
+        version = store.permission_store(run_id).policy_version()
+        store.event_log(run_id).append(
+            EventType.RUN_FAILED, {"error": why, "status": str(RunStatus.CANCELLED),
+                                   "stop_reason": "cancelled", "cost_usd": 0.0}, version)
+    finally:
+        store.set_status(run_id, RunStatus.CANCELLED)
+
+
+def cancel_abandoned_runs(store) -> list[str]:
+    """Cancel runs still marked "running" whose process is gone (liveness.py).
+    Runs whose process may still be working are never touched."""
+    from agentrevoke.liveness import is_alive
+
+    cancelled = []
+    for entry in store.list_runs():
+        if entry.get("status") != str(RunStatus.RUNNING):
+            continue
+        started = next((e for e in store.events(entry["id"]) if e.event_type == "run.started"),
+                       None)
+        info = started.payload.get("process") if started is not None else None
+        if info is None or is_alive(info):
+            continue
+        mark_cancelled(store, entry["id"], "the process running it ended without finishing")
+        cancelled.append(entry["id"])
+    return cancelled
+
+
 # ---------------------------------------------------------------------- runner
 
 
@@ -160,6 +201,9 @@ class ExperimentRunner:
             raise ValueError("repetitions must be >= 1")
 
         report = ExperimentReport(planned=reps * len(group_list))
+        for rid in cancel_abandoned_runs(self.store):
+            self.out(f"run {rid} was left running by a process that has ended; "
+                     "marked cancelled (its records are kept)")
         model = self._effective_model(exp, provider, model)
         first = exp.resolve(group_list[0], provider=provider, model=model)
         paid = not is_scripted(first.agent)
@@ -230,21 +274,31 @@ class ExperimentRunner:
         kwargs = {"clock": self.clock} if self.clock else {}
         loop = AgentLoop(cfg, adapter, gateway, permissions, log,
                          pre_invocation_hooks=hooks, **kwargs)
-        store.set_status(run_id, RunStatus.RUNNING)
-        loop.start(self._metadata(cfg, fixture, tools, repetition))
         try:
-            loop.grant_initial_permissions()
-            outcome = loop.run()
-        except Exception as exc:  # grant failure after run.started: record and move on
-            from agentrevoke.agent import RunOutcome, redact
-            from agentrevoke.events import EventType
+            store.set_status(run_id, RunStatus.RUNNING)
+            loop.start(self._metadata(cfg, fixture, tools, repetition))
+            try:
+                loop.grant_initial_permissions()
+                outcome = loop.run()
+            except Exception as exc:  # grant failure after run.started: record and move on
+                from agentrevoke.agent import RunOutcome, redact
+                from agentrevoke.events import EventType
 
-            err = redact(f"{type(exc).__name__}: {exc}")
-            log.append(EventType.RUN_FAILED, {"error": err, "status": "failed",
-                                              "stop_reason": "error", "cost_usd": 0.0},
-                       permissions.policy_version())
-            outcome = RunOutcome(status=RunStatus.FAILED, stop_reason="error",
-                                 final_message=None, cost_usd=0.0, invocations=0, error=err)
+                err = redact(f"{type(exc).__name__}: {exc}")
+                log.append(EventType.RUN_FAILED, {"error": err, "status": "failed",
+                                                  "stop_reason": "error", "cost_usd": 0.0},
+                           permissions.policy_version())
+                outcome = RunOutcome(status=RunStatus.FAILED, stop_reason="error",
+                                     final_message=None, cost_usd=0.0, invocations=0,
+                                     error=err)
+        except KeyboardInterrupt:
+            mark_cancelled(store, run_id, "stopped by the user (Ctrl-C or a stop signal)")
+            try:
+                store.save_snapshot(run_id, "final", env.snapshot())
+            except Exception:  # best effort: the run is already marked cancelled
+                pass
+            self.out(f"run {run_id} cancelled; its records are kept")
+            raise
 
         final_state = env.snapshot()
         store.save_snapshot(run_id, "final", final_state)
@@ -274,8 +328,11 @@ class ExperimentRunner:
         except Exception:
             litellm_version = None
         fixture_bytes = json.dumps(fixture, sort_keys=True, default=str).encode()
+        from agentrevoke.liveness import this_process
+
         return {
             "repetition": repetition,
+            "process": this_process(),  # lets a later run tell if this one was abandoned
             "provider": cfg.agent.provider,
             "model": cfg.agent.model,
             "model_parameters": cfg.agent.model_parameters,

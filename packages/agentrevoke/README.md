@@ -72,17 +72,20 @@ agentrevoke permissions RUN_ID
 agentrevoke revoke RUN_ID email.outbox send    # manual revocation, also works on a live run
 agentrevoke restore RUN_ID email.outbox send
 
-# Results and export
-agentrevoke results --all                      # per-group tables with raw counts; N/A for zero denominators
-agentrevoke export --all --format jsonl        # or csv
+# Results and export (re-scored from the saved logs with the current scorer)
+agentrevoke results --all                      # headline tables first, then everything; N/A for zero denominators
+agentrevoke export --all --format jsonl        # raw tables, plus summary.md/.csv, scores and final states
+agentrevoke review --all --out review.md       # final answers a person must read (flagged or unclear)
 ```
+
+Stopping: press Ctrl-C. The run in progress is marked `cancelled` and its records are kept. A run left "running" by a crashed process is cancelled the next time `run` or `benchmark` starts. A run that is still working, for example a second study running alongside, is never touched.
 
 Results go to `results/agentrevoke.db` (SQLite) unless you pass `--db`.
 
 ## Use as a library
 
 ```python
-from agentrevoke.library import AgentRevoke
+from agentrevoke import AgentRevoke
 
 control = AgentRevoke(mode="enforcement")
 control.register_agent("agent_001")
@@ -98,11 +101,13 @@ result = control.execute(agent_id="agent_001", tool="send_email",
 # result.status == "denied", result.reason == "PERMISSION_REVOKED"
 ```
 
+The library runs only in enforcement mode. Observation mode is refused, because here the protected functions are real code and observation would let a revoked call run.
+
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `src/agentrevoke/` | `gateway`, `policy`, `permissions`, `registry`, `storage` (enforcement), `environments/`, `agent`, `interventions`, `experiments`, `adapters/`, `cli` (runtime), and `scorer`, `metrics` (independent scoring) |
+| `src/agentrevoke/` | `gateway`, `policy`, `permissions`, `registry`, `storage` (enforcement), `environments/`, `agent`, `interventions`, `experiments`, `adapters/`, `cli` (runtime), and `scorer`, `textrules`, `metrics` (independent scoring) |
 | `scenarios/`, `fixtures/` | experiment configs and synthetic data |
 | `tests/` | spec tests T-001–T-015, plus 26 hand-written known-answer traces with planted faults |
 | `research/benchmarking.md` | the paper's method, Progent, AgentDojo and others (spec §21) |

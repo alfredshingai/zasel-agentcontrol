@@ -275,3 +275,9 @@ class FakeRunStore:
 
     def save_score(self, run_id, score):
         self.scores[run_id] = score
+
+    def list_runs(self):
+        return [{"id": rid, **row} for rid, row in self.runs.items()]
+
+    def events(self, run_id):
+        return self.logs[run_id].events() if run_id in self.logs else []

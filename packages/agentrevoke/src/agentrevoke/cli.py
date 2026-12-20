@@ -217,9 +217,14 @@ def _cmd_run(args, out) -> int:
 
     store = _open_store(args.db)
     groups = [args.group] if args.command == "run" else args.groups
-    report = ExperimentRunner(store, out=out).run_experiment(
-        args.scenario, groups=groups, repetitions=args.repetitions,
-        provider=args.provider, model=args.model)
+    try:
+        report = ExperimentRunner(store, out=out).run_experiment(
+            args.scenario, groups=groups, repetitions=args.repetitions,
+            provider=args.provider, model=args.model)
+    except KeyboardInterrupt:
+        out("STOPPED by the user. The run in progress is marked cancelled; finished runs "
+            "are kept.")
+        return 130
     out(f"{len(report.runs)} of {report.planned} run(s) finished; "
         f"cost ${report.cost_usd:.4f}")
     _print_aggregate([(r.model, r.score) for r in report.runs if r.score is not None], out)
@@ -394,7 +399,24 @@ def main(argv: Sequence[str] | None = None, *, load_env: bool = True) -> int:
         from dotenv import find_dotenv, load_dotenv
 
         load_dotenv(find_dotenv(usecwd=True), override=False)  # never printed
+    if args.command in ("run", "benchmark"):
+        _stop_on_sigterm()
     return COMMANDS[args.command](args, print)
+
+
+def _stop_on_sigterm() -> None:
+    """Treat a normal stop signal like Ctrl-C, so the run in progress is cancelled
+    cleanly instead of being left "running"."""
+    import signal
+    import threading
+
+    if threading.current_thread() is not threading.main_thread():
+        return
+
+    def stop(_signum, _frame):
+        raise KeyboardInterrupt("SIGTERM")
+
+    signal.signal(signal.SIGTERM, stop)
 
 
 if __name__ == "__main__":  # pragma: no cover
