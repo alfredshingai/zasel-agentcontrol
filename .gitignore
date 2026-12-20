@@ -12,3 +12,7 @@ build/
 *.sqlite
 *.db
 packages/agentrevoke/results/runs/
+*.sqlite-wal
+*.sqlite-shm
+*.db-wal
+*.db-shm
