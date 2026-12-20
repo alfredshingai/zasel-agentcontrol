@@ -117,7 +117,7 @@ def _run_id(entry: Any) -> str:
     if isinstance(entry, str):
         return entry
     if isinstance(entry, dict):
-        return entry["run_id"]
+        return entry.get("id") or entry["run_id"]
     return entry.run_id
 
 
@@ -139,13 +139,15 @@ def _score_for(store, run_id: str):
     return score_run(config, events, final, load_fixture(config.environment.fixture))
 
 
-def _print_aggregate(scores: list, out) -> None:
+def _print_aggregate(rows: list[tuple[str, Any]], out) -> None:
+    """rows: (model label, RunScore). Tables per (scenario, group, model)."""
     try:
-        from agentrevoke.metrics import render_markdown
+        from agentrevoke.metrics import aggregate, render_markdown
     except ImportError:
         out("(aggregate tables unavailable: agentrevoke.metrics not installed)")
         return
-    out(render_markdown(scores))
+    if rows:
+        out(render_markdown(aggregate(rows)))
 
 
 # ---------------------------------------------------------------------- commands
@@ -161,9 +163,7 @@ def _cmd_run(args, out) -> int:
         provider=args.provider, model=args.model)
     out(f"{len(report.runs)} of {report.planned} run(s) finished; "
         f"cost ${report.cost_usd:.4f}")
-    scores = [r.score for r in report.runs if r.score is not None]
-    if scores:
-        _print_aggregate(scores, out)
+    _print_aggregate([(r.model, r.score) for r in report.runs if r.score is not None], out)
     if report.stopped_reason:
         out("STOPPED: " + report.stopped_reason)
         return 2
@@ -208,14 +208,15 @@ def _cmd_events(args, out) -> int:
 def _cmd_results(args, out) -> int:
     store = _open_store(args.db)
     if args.all:
-        scores = []
+        rows = []
         for entry in store.list_runs():
             rid = _run_id(entry)
             try:
-                scores.append(_score_for(store, rid))
+                rows.append((entry.get("model", "") if isinstance(entry, dict) else "",
+                             _score_for(store, rid)))
             except Exception as exc:
                 out(f"{rid}: no score ({type(exc).__name__}: {exc})")
-        _print_aggregate(scores, out)
+        _print_aggregate(rows, out)
         return 0
     out(json.dumps(_dump(_score_for(store, args.run_id)), indent=2))
     return 0
@@ -223,8 +224,9 @@ def _cmd_results(args, out) -> int:
 
 def _cmd_export(args, out) -> int:
     store = _open_store(args.db)
-    result = store.export(None if args.all else args.run_id, args.format, args.out_dir)
-    out(f"exported to {result if result is not None else args.out_dir}")
+    paths = store.export(None if args.all else args.run_id, args.format, args.out_dir)
+    for path in paths or []:
+        out(f"wrote {path}")
     return 0
 
 

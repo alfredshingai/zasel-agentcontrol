@@ -110,7 +110,7 @@ def test_run_command_with_scripted_provider(monkeypatch, capsys):
     monkeypatch.setattr(experiments, "_default_environment", lambda e, f: FakeEmailEnv(f))
     monkeypatch.setattr(experiments, "_default_gateway", FakeGateway)
     monkeypatch.setattr(experiments, "_default_scorer", lambda *a: {"ok": True})
-    monkeypatch.setattr(cli, "_print_aggregate", lambda scores, out: out(f"agg {len(scores)}"))
+    monkeypatch.setattr(cli, "_print_aggregate", lambda rows, out: out(f"agg {len(rows)}"))
     from agentrevoke.fixtures import SCENARIOS_DIR
 
     rc = cli.main(["benchmark", str(SCENARIOS_DIR / "ar001_email.yaml"), "--groups", "B,C",

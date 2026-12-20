@@ -90,6 +90,7 @@ class RunRecord:
     status: RunStatus
     stop_reason: str
     cost_usd: float
+    model: str = ""  # litellm model string, the aggregate label
     score: Any = None
     score_error: str | None = None
 
@@ -251,7 +252,7 @@ class ExperimentRunner:
 
         rec = RunRecord(run_id=run_id, group=cfg.group, repetition=repetition,
                         status=outcome.status, stop_reason=outcome.stop_reason,
-                        cost_usd=outcome.cost_usd)
+                        cost_usd=outcome.cost_usd, model=cfg.agent.litellm_model)
         if self.scorer is not None:
             try:
                 rec.score = self.scorer(cfg, log.events(), final_state, fixture)
