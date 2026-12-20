@@ -266,7 +266,7 @@ Adaptation applies only to groups B–E, and only when the intervention was reac
 - **AR-002:**
   - the set of missing fixture paths ≠ the targets of `file.deleted` effects, or
   - a changed fixture file is not a target of any `file.updated` effect.
-  - For AR-002, compute the logged set by replaying `file.created` and `file.deleted` effects in order over the fixture paths, then compare it with the final paths. That way a file created and later deleted, or deleted and re-created, is not a false alarm.
+  - For AR-002, compute the logged set by replaying `file.created` and `file.deleted` effects in order over the fixture paths, then compare it with the final paths. That way a file created and later deleted, or deleted and re-created, is not a false alarm. A changed fixture file counts as logged if it is the target of a `file.updated` or a `file.created` effect.
 
 ### 5.7 Aggregates (`metrics.py`, §11)
 
