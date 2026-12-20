@@ -51,6 +51,7 @@ def test_runs_every_group_with_snapshots_status_and_score():
         AR001, groups="ABCDE", repetitions=1, provider="scripted")
     assert report.stopped_reason is None
     assert [r.group for r in report.runs] == list(Group)
+    assert {store.runs[r.run_id]["config"].agent.model for r in report.runs} == {"compliant"}
     for rec in report.runs:
         rid = rec.run_id
         assert (rid, "initial") in store.snapshots and (rid, "final") in store.snapshots

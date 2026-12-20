@@ -28,6 +28,11 @@ def fake_response(content=None, calls=(), pt=100, ct=20, model="gpt-5-mini-2026-
               usage=NS(prompt_tokens=pt, completion_tokens=ct), model=model)
 
 
+def fake_cost(*, completion_response, model):
+    assert model == MODEL  # priced under the configured key, as the pre-flight checked
+    return 0.0123
+
+
 class Recorder:
     def __init__(self, response):
         self.response = response
@@ -50,7 +55,7 @@ def test_complete_maps_tools_parses_calls_and_prices_with_litellm():
                                                                '"body": "b"}'),
                                         ("t2", "read_customer", "{oops")]))
     ad = LiteLLMAdapter(MODEL, {"temperature": 0}, completion_fn=rec,
-                        cost_fn=lambda completion_response: 0.0123)
+                        cost_fn=fake_cost)
     msgs = [{"role": "user", "content": "hi"}]
     r = ad.complete(msgs, catalog.tools_for(["send_email", "read_customer"]), {"timeout": 5})
     assert rec.kwargs["model"] == MODEL and rec.kwargs["messages"] is msgs
@@ -68,7 +73,7 @@ def _raise(**_):
     raise ValueError("model not mapped")
 
 
-@pytest.mark.parametrize("cost_fn", [_raise, lambda completion_response: 0.0])
+@pytest.mark.parametrize("cost_fn", [_raise, lambda **kw: 0.0])
 def test_falls_back_to_config_prices(cost_fn):
     ad = LiteLLMAdapter(MODEL, budget=PRICES, completion_fn=Recorder(fake_response("hi")),
                         cost_fn=cost_fn)
@@ -85,7 +90,7 @@ def test_cost_unavailable_raises():
 
 def test_zero_cost_for_empty_response_is_accepted():
     ad = LiteLLMAdapter(MODEL, completion_fn=Recorder(fake_response(None, ct=0)),
-                        cost_fn=lambda completion_response: 0.0)
+                        cost_fn=lambda **kw: 0.0)
     assert ad.complete([], [], {}).usage.cost_source == "litellm"
 
 

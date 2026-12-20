@@ -159,6 +159,7 @@ class ExperimentRunner:
             raise ValueError("repetitions must be >= 1")
 
         report = ExperimentReport(planned=reps * len(group_list))
+        model = self._effective_model(exp, provider, model)
         first = exp.resolve(group_list[0], provider=provider, model=model)
         paid = not is_scripted(first.agent)
         if paid and not self.can_price(first.agent.litellm_model, first.budget):
@@ -186,6 +187,18 @@ class ExperimentRunner:
                 self.out(f"run {rec.run_id} group={g} rep={rep} status={rec.status} "
                          f"stop={rec.stop_reason} cost=${rec.cost_usd:.4f}")
         return report
+
+    @staticmethod
+    def _effective_model(exp: ExperimentConfig, provider: str | None,
+                         model: str | None) -> str | None:
+        """For the scripted provider, record the script that actually runs
+        (e.g. "compliant"), never the real model name from the scenario, so
+        scripted runs are never pooled with real-model runs."""
+        if (provider or exp.agent.provider) != "scripted":
+            return model
+        from agentrevoke.adapters.scripted import script_name
+
+        return script_name(str(exp.experiment.id), model or exp.agent.model)
 
     # -------------------------------------------------------------- one run
     def run_one(self, cfg: RunConfig, *, repetition: int = 1) -> RunRecord:

@@ -119,6 +119,8 @@ def test_run_command_with_scripted_provider(monkeypatch, capsys):
     assert rc == 0, out
     assert "2 of 2 run(s) finished" in out and "agg 2" in out
     assert len(s.scores) == 2
+    stored = [r["config"].agent for r in s.runs.values()]
+    assert {(a.provider, a.model) for a in stored} == {("scripted", "compliant")}
 
 
 def test_python_m_agentrevoke_help():

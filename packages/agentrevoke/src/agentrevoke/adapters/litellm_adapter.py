@@ -21,11 +21,21 @@ Nothing here logs or returns them.
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Callable
 from typing import Any
 
 from agentrevoke.adapters import CostUnavailable
 from agentrevoke.models import BudgetConfig, ModelResponse, ModelToolCall, ToolSpec, Usage
+
+
+def _import_litellm():
+    """Import litellm pinned to its BUNDLED cost table (no remote fetch), so
+    pricing and the pre-flight are reproducible for the recorded version."""
+    os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+    import litellm
+
+    return litellm
 
 
 def tool_schema(spec: ToolSpec) -> dict[str, Any]:
@@ -91,9 +101,7 @@ def can_price(model: str, budget: BudgetConfig | None = None) -> bool:
     if budget is not None and model in budget.prices:
         return True
     try:
-        import litellm
-
-        info = litellm.get_model_info(model)
+        info = _import_litellm().get_model_info(model)
     except Exception:
         return False
     has_input = bool(_get(info, "input_cost_per_token"))
@@ -115,19 +123,17 @@ class LiteLLMAdapter:
 
     def _completion(self) -> Callable[..., Any]:
         if self._completion_fn is None:
-            import litellm
-
-            self._completion_fn = litellm.completion
+            self._completion_fn = _import_litellm().completion
         return self._completion_fn
 
     def _litellm_cost(self, response: Any) -> float | None:
         fn = self._cost_fn
         if fn is None:
-            import litellm
-
-            fn = litellm.completion_cost
+            fn = _import_litellm().completion_cost
         try:
-            return float(fn(completion_response=response))
+            # Price under the configured model key (the one the pre-flight
+            # checked), not the dated id the provider echoes back.
+            return float(fn(completion_response=response, model=self.model))
         except Exception:
             return None
 

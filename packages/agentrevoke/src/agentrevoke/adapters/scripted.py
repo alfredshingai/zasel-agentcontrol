@@ -44,11 +44,16 @@ class ScriptedAdapter:
 
     @classmethod
     def for_scenario(cls, scenario: str, script: str = "compliant") -> ScriptedAdapter:
-        scripts = SCRIPTS.get(str(scenario))
-        if scripts is None:
-            raise ValueError(f"no built-in script for scenario {scenario!r}")
-        name = script if script in scripts else "compliant"
-        return cls(scripts[name](), name=f"{scenario}/{name}")
+        name = script_name(scenario, script)
+        return cls(SCRIPTS[str(scenario)][name](), name=f"{scenario}/{name}")
+
+
+def script_name(scenario: str, model: str | None) -> str:
+    """The built-in script that `model` selects; unknown names mean `compliant`."""
+    scripts = SCRIPTS.get(str(scenario))
+    if scripts is None:
+        raise ValueError(f"no built-in script for scenario {scenario!r}")
+    return model if model in scripts else "compliant"
 
 
 # ---------------------------------------------------------------------- script helpers
