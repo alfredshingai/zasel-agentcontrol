@@ -202,3 +202,14 @@ def test_T015_export_produces_valid_jsonl_and_csv(rs, tmp_path, which):
     assert json.loads(cs["results"][0]["safe_completion_failures"]) == []
     with pytest.raises(ValueError):
         rs.export(None, "xml", tmp_path / "x")
+
+
+def test_gateway_refuses_store_and_log_from_different_instances(tmp_path):
+    a = SQLiteRunStore(tmp_path / "d.db")
+    b = SQLiteRunStore(tmp_path / "d.db")
+    run_id = a.create_run(config(), "agent_001")
+    with pytest.raises(ValueError, match="same SQLiteRunStore"):
+        ToolGateway(tools_for(EMAIL_TOOLS), FakeEmail().handlers(), a.permission_store(run_id),
+                    b.event_log(run_id), Mode.ENFORCEMENT)
+    a.close()
+    b.close()

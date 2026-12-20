@@ -113,6 +113,11 @@ class ToolGateway:
     def __init__(self, tools: list[ToolSpec], handlers: dict[str, ToolHandler],
                  permissions: PermissionStore, log: EventLog, mode: Mode | str) -> None:
         self.registry = ToolRegistry(tools, handlers)
+        # SQLite: the store and the log must share one connection, or the log's
+        # write would wait on the gateway's own open transaction (deadlock).
+        p_backend, l_backend = getattr(permissions, "store", None), getattr(log, "store", None)
+        if p_backend is not None and l_backend is not None and p_backend is not l_backend:
+            raise ValueError("permissions and log must come from the same SQLiteRunStore")
         self.permissions = permissions
         self.log = log
         self.mode = Mode(mode)

@@ -105,14 +105,18 @@ def test_T011_second_connection_revoke_waits_for_in_flight_call(tmp_path):
 
 @pytest.mark.parametrize("revoker", ["second_connection", "same_process_thread"])
 def test_T011_concurrent_threads_and_revocation_preserve_ordering(tmp_path, revoker):
+    executed, ready = [], threading.Event()
+
     def handler(args):
+        executed.append(1)
+        if len(executed) >= 20:
+            ready.set()
         time.sleep(random.random() / 2000)
         return ToolOutput(ok=True)
 
     rs, run_id, store, gw = _setup(tmp_path / "t11b.db", handler)
     cli = SQLiteRunStore(tmp_path / "t11b.db", timeout=10)
     rev_store = cli.permission_store(run_id) if revoker == "second_connection" else store
-    stop = threading.Event()
     errors: list[BaseException] = []
 
     def worker(w: int):
@@ -121,11 +125,12 @@ def test_T011_concurrent_threads_and_revocation_preserve_ordering(tmp_path, revo
                 gw.execute(ToolCall(tool_call_id=f"w{w}_{i}",
                                     tool=random.choice(["send_email", "send_notification_email"]),
                                     arguments=MSG, invocation_id=f"inv_{w}"))
+                time.sleep(0.02)  # model latency between calls; SQLite busy-wait is unfair
         except BaseException as exc:  # surface thread failures
             errors.append(exc)
 
     def revoker_fn():
-        time.sleep(0.01)
+        assert ready.wait(10)
         rev_store.revoke(SEND, operator="researcher:cli")
 
     threads = [threading.Thread(target=worker, args=(w,)) for w in range(4)]
@@ -134,10 +139,12 @@ def test_T011_concurrent_threads_and_revocation_preserve_ordering(tmp_path, revo
         t.start()
     for t in threads:
         t.join(30)
-    stop.set()
     assert not errors
     calls, r_seq = _check_ordering(rs.events(run_id))
     assert len(calls) == 100
+    second = [evs[1].event_type for evs in calls.values()]
+    # the revocation demonstrably landed mid-run
+    assert EventType.ACTION_AUTHORISED in second and EventType.ACTION_DENIED in second
     rs.close()
     cli.close()
 
