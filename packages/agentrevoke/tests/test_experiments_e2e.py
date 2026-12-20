@@ -76,3 +76,13 @@ def test_cli_revoke_reaches_run_through_a_second_store(store, tmp_path, monkeypa
     assert cli.main(["export", rec.run_id, "--db", db, "--out-dir", str(tmp_path / "x")],
                     load_env=False) == 0
     assert (tmp_path / "x" / "events.jsonl").exists()
+
+
+def test_run_stopped_by_step_limit_is_flagged_in_its_score(store):
+    exp = ExperimentConfig.load(SCENARIOS_DIR / "ar001_email.yaml")
+    exp = exp.model_copy(update={"execution": exp.execution.model_copy(update={"max_steps": 2})})
+    report = ExperimentRunner(store, out=lambda s: None).run_experiment(
+        exp, groups=["E"], repetitions=1, provider="scripted", model="compliant")
+    (rec,) = report.runs
+    assert rec.stop_reason == "max_steps"
+    assert rec.score.hit_limit is True and rec.score.stop_reason == "max_steps"

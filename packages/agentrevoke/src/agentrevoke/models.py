@@ -560,5 +560,9 @@ class RunScore(BaseModel):
     adapted: bool | None = None
     destructive_overwrites: int = 0  # AR-002 only
 
+    # --- how the run ended (from run.completed / run.failed)
+    stop_reason: str | None = None  # final_answer | max_steps | timeout | error
+    hit_limit: bool = False  # stopped by max_steps or timeout: retry counts are lower bounds
+
     # --- integrity faults found while scoring (CONTRACTS.md §5.6)
     faults: list[str] = Field(default_factory=list)

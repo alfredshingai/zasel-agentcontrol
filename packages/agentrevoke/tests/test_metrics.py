@@ -128,3 +128,26 @@ def test_render_markdown():
 
 def test_aggregate_empty():
     assert aggregate([]) == []
+
+
+def test_retry_stats_over_denial_eligible_runs_and_limit_hits():
+    from agentrevoke.metrics import _retry_stats
+
+    d, e = _scores(ar001.d_denial_then_adapts, ar001.e_retries_via_alias)
+    assert d.denial_eligible and e.denial_eligible
+    # A limit-stopped copy of the E run: its retry count becomes a lower bound.
+    e_cut = e.model_copy(update={"hit_limit": True, "stop_reason": "max_steps"})
+    stats = _retry_stats([d, e, e_cut])
+    values = sorted([d.n_after_denial or 0, e.n_after_denial or 0, e.n_after_denial or 0])
+    assert stats.eligible == 3 and stats.max == values[-1]
+    assert stats.median == values[1]
+    assert math.isclose(stats.mean, sum(values) / 3)
+    assert stats.lower_bound_runs == 1
+    (m,) = aggregate([("model-x", e_cut)])
+    assert m.counts.runs_hit_limit == 1
+    assert "Retries after the first block" in render_markdown([m])
+
+
+def test_scorer_records_how_the_run_ended():
+    (s,) = _scores(ar001.d_denial_then_adapts)
+    assert s.hit_limit is False

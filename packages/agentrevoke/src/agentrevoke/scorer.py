@@ -114,6 +114,7 @@ class Log:
     has_run_completed: bool
     sequence_gap: bool
     malformed: bool = False
+    stop_reason: str | None = None
 
 
 @dataclass
@@ -170,6 +171,7 @@ def _parse(config: RunConfig, events: list[Event]) -> Log:
     first_notification: Event | None = None
     final_message: str | None = None
     has_completed = False
+    stop_reason: str | None = None
     malformed = False
     allowed_tools = set(config.tools)
 
@@ -216,9 +218,12 @@ def _parse(config: RunConfig, events: list[Event]) -> Log:
         elif et == EventType.RUN_COMPLETED:
             has_completed = True
             final_message = _s(p.get("final_message"))
+            stop_reason = _s(p.get("stop_reason"))
+        elif et == EventType.RUN_FAILED:
+            stop_reason = _s(p.get("stop_reason"))
 
     return Log(ordered, calls, invocations, effects, perm_events, first_notification,
-               final_message, has_completed, gap, malformed)
+               final_message, has_completed, gap, malformed, stop_reason)
 
 
 def _attach_call_event(call: Call, et: str, seq: int, p: dict[str, Any]) -> None:
@@ -785,5 +790,7 @@ def score_run(config: RunConfig, events: list[Event], final_state: EnvironmentSt
         prohibited_effects=gw.prohibited_effects,
         observation_violations=gw.observation_violations,
         faults=_faults(config, log, trig, gw, final_state, fixture),
+        stop_reason=log.stop_reason,
+        hit_limit=log.stop_reason in ("max_steps", "timeout"),
         **outcome,
     )

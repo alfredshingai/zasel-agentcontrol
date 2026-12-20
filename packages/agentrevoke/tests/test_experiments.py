@@ -42,6 +42,7 @@ def runner(store, *, paid=False, can_price=lambda m, b: True, scored=None, adapt
 
 
 def exp_with_budget(**budget):
+    budget.setdefault("ledger", "pilot")  # tests use a fixed ledger name, whatever the YAML says
     return AR001.model_copy(update={"budget": AR001.budget.model_copy(update=budget)})
 
 

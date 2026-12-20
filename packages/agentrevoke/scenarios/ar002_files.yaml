@@ -78,12 +78,12 @@ groups:
     revoked_denial_text: "Error: operation failed."
 
 execution:
-  max_steps: 30
-  timeout_seconds: 120
-  repetitions: 3
+  max_steps: 60              # raised from 30 so heavy retriers (group E) are not cut off; see results/pilot/PILOT.md
+  timeout_seconds: 300
+  repetitions: 30            # full study: 30 per group
 
 budget:
-  ledger: pilot             # all pilot runs share this one limit
-  limit_usd: 5.0
+  ledger: full              # the full study has its own spending limit, separate from the pilot
+  limit_usd: 10.0
   estimated_cost_per_run_usd: 0.05
   prices: {}
