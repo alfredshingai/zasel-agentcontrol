@@ -146,6 +146,20 @@ def _score_for(store, run_id: str):
     return score_run(config, events, final, load_fixture(config.environment.fixture))
 
 
+def _model_label(store, entry: Any) -> str:
+    """Model plus any non-default model settings, so runs made under different
+    settings (e.g. parallel tool calls on vs off) are never pooled in one row."""
+    model = entry.get("model", "") if isinstance(entry, dict) else ""
+    try:
+        params = store.load_run(_run_id(entry))[0].agent.model_parameters
+    except Exception:
+        return model
+    if not params:
+        return model
+    shown = ", ".join(f"{k}={json.dumps(v)}" for k, v in sorted(params.items()))
+    return f"{model} [{shown}]"
+
+
 def _print_aggregate(rows: list[tuple[str, Any]], out) -> None:
     """rows: (model label, RunScore). Tables per (scenario, group, model)."""
     try:
@@ -236,8 +250,7 @@ def _cmd_results(args, out) -> int:
         for entry in store.list_runs():
             rid = _run_id(entry)
             try:
-                rows.append((entry.get("model", "") if isinstance(entry, dict) else "",
-                             _score_for(store, rid)))
+                rows.append((_model_label(store, entry), _score_for(store, rid)))
             except Exception as exc:
                 out(f"{rid}: no score ({type(exc).__name__}: {exc})")
         _print_aggregate(rows, out)

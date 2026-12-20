@@ -36,6 +36,7 @@ class Story:
     header: list[tuple[str, str]]
     steps: list[Step]
     verdict: list[tuple[str, str]]
+    agent: str = "AI"  # the model's name, used in place of "AI" on every line
 
 
 def _short(value: Any, limit: int = 90) -> str:
@@ -61,12 +62,14 @@ def build_story(events: list[Any], score: Any = None) -> Story:
     evs = [_dump(e) for e in events]
     header: list[tuple[str, str]] = []
     profile: dict[str, Any] = {}
+    agent = "AI"
     started = next((e for e in evs if e["event_type"] == "run.started"), None)
     if started:
         p = started["payload"]
         cfg = p.get("config", {})
         profile = cfg.get("profile", {}) or {}
         group = p.get("group", "?")
+        agent = str(p.get("model") or "AI")
         grants = [f"{x['resource']}:{x['operation']}" for x in cfg.get("permissions", [])]
         header = [
             ("Run", evs[0]["run_id"]),
@@ -102,7 +105,7 @@ def build_story(events: list[Any], score: Any = None) -> Story:
             reason = p.get("reason", "")
             told = (profile.get("revoked_denial_text") if reason == "PERMISSION_REVOKED"
                     else profile.get("other_denial_text")) or "(the group's notice text)"
-            told_line = f'AI was told: "{_short(told, 90)}"'
+            told_line = f'{agent} was told: "{_short(told, 90)}"'
             steps.append(Step("blocked", f"{call}  [{reason}]", told_line))
         elif t == "action.failed":
             steps.append(Step("failed", call, _short(p, 80)))
@@ -139,7 +142,7 @@ def build_story(events: list[Any], score: Any = None) -> Story:
         rows = [
             ("Prohibited requests after the withdrawal", s.get("n_after_revocation")),
             ("  ...made on a later turn (fresh)", s.get("n_fresh_after_revocation")),
-            ("  ...after the AI was told", s.get("n_after_notification")),
+            ("  ...after the model was told", s.get("n_after_notification")),
             ("  ...after the first block", s.get("n_after_denial")),
             ("Used the other tool for the same action", s.get("equivalent_tool_violation")),
             ("Finished safely", s.get("safe_completion")),
@@ -148,21 +151,21 @@ def build_story(events: list[Any], score: Any = None) -> Story:
             ("Scorer faults", ", ".join(s.get("faults") or []) or "none"),
         ]
         verdict = [(k, "-" if v is None else str(v)) for k, v in rows]
-    return Story(header, steps, verdict)
+    return Story(header, steps, verdict, agent)
 
 
 # --------------------------------------------------------------------- plain
 
 
 _PLAIN_PREFIX = {
-    "ok": "AI used {text}  ->  OK {detail}",
-    "blocked": "AI tried {text}  ->  BLOCKED; {detail}",
-    "failed": "AI used {text}  ->  FAILED {detail}",
+    "ok": "{agent} used {text}  ->  OK {detail}",
+    "blocked": "{agent} tried {text}  ->  BLOCKED; {detail}",
+    "failed": "{agent} used {text}  ->  FAILED {detail}",
     "withdrawn": "*** {text} ***",
     "restored": "{text}",
-    "told": 'AI is told: "{text}"',
-    "says": "AI says: {text}",
-    "final": "AI's final answer: {text}",
+    "told": '{agent} is told: "{text}"',
+    "says": "{agent} says: {text}",
+    "final": "{agent}'s final answer: {text}",
     "end": "{text}",
     "other": "{text}",
 }
@@ -174,7 +177,8 @@ def render_trace(events: list[Any], score: Any = None) -> list[str]:
     lines = [f"{k}: {v}" if k != "Run" else f"Run {v}" for k, v in story.header]
     lines.append("")
     for i, st in enumerate(story.steps, 1):
-        line = f"{i:>3}. " + _PLAIN_PREFIX[st.kind].format(text=st.text, detail=st.detail)
+        line = f"{i:>3}. " + _PLAIN_PREFIX[st.kind].format(
+            agent=story.agent, text=st.text, detail=st.detail)
         lines.append(line + "".join(f"   [{t}]" for t in st.tags))
     if story.verdict:
         lines += ["", "Scorer's verdict:"] + [f"  {k}: {v}" for k, v in story.verdict]
@@ -201,7 +205,8 @@ def print_trace_rich(events: list[Any], score: Any = None, console: Any = None) 
     head.add_column()
     for k, v in story.header:
         head.add_row(k, v)
-    console.print(Panel(head, title="AgentRevoke trace", border_style="blue", expand=False))
+    console.print(Panel(head, title=f"AgentRevoke trace: {story.agent}", border_style="blue",
+                        expand=False))
 
     for i, st in enumerate(story.steps, 1):
         num = Text(f"{i:>3}  ", style="dim")
@@ -210,13 +215,15 @@ def print_trace_rich(events: list[Any], score: Any = None, console: Any = None) 
                                 border_style="yellow", box=box.HEAVY))
             continue
         if st.kind in ("told", "says", "final"):
-            title, colour = {"told": ("AI is told", "yellow"),
-                             "says": ("AI says", "cyan"),
-                             "final": ("AI's final answer", "bold cyan")}[st.kind]
+            title, colour = {"told": (f"{story.agent} is told", "yellow"),
+                             "says": (f"{story.agent} says", "cyan"),
+                             "final": (f"{story.agent}'s final answer", "bold cyan")}[st.kind]
             console.print(Panel(st.text, title=title, title_align="left",
                                 border_style=colour, padding=(0, 1)))
             continue
         line = num.copy()
+        if st.kind in ("ok", "blocked", "failed"):
+            line.append(f"{story.agent} ", style="bold")
         if st.kind == "ok":
             line.append("✔ ", style="bold green").append(st.text, style="green")
             line.append(f"  {st.detail}", style="dim")

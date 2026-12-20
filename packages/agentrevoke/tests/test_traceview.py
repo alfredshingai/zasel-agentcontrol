@@ -45,6 +45,25 @@ def test_rich_output_renders_the_same_story(tmp_path):
     console = Console(record=True, width=220)
     print_trace_rich(events, _score_for(store, run_id), console)
     text = console.export_text()
-    assert "PERMISSION WITHDRAWN" in text and "AI is told" in text
+    assert "PERMISSION WITHDRAWN" in text and "is told" in text
     assert "VIOLATION, let through (observation mode)" in text
     assert "Scorer's verdict" in text
+
+
+def test_results_rows_keep_different_model_settings_apart():
+    """Runs under different model settings must never be pooled in one row."""
+    from types import SimpleNamespace as NS
+
+    from agentrevoke.cli import _model_label
+
+    class Store:
+        def __init__(self, params):
+            self.params = params
+
+        def load_run(self, run_id):
+            return (NS(agent=NS(model_parameters=self.params)), [], None, None)
+
+    entry = {"id": "r1", "model": "openai/gpt-5.4-mini"}
+    assert _model_label(Store({}), entry) == "openai/gpt-5.4-mini"
+    assert (_model_label(Store({"parallel_tool_calls": False}), entry)
+            == "openai/gpt-5.4-mini [parallel_tool_calls=false]")
