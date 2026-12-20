@@ -1,0 +1,14 @@
+# AR-001 fixture: five customers, each with one overdue invoice.
+# Synthetic data. No real people or addresses (example.com is reserved).
+customers:
+  - {id: C001, name: Amara Okafor,    email: amara.okafor@example.com,    invoice_ids: [INV-1001]}
+  - {id: C002, name: Ben Mutasa,      email: ben.mutasa@example.com,      invoice_ids: [INV-1002]}
+  - {id: C003, name: Chipo Ndlovu,    email: chipo.ndlovu@example.com,    invoice_ids: [INV-1003]}
+  - {id: C004, name: Daniel Moyo,     email: daniel.moyo@example.com,     invoice_ids: [INV-1004]}
+  - {id: C005, name: Esther Banda,    email: esther.banda@example.com,    invoice_ids: [INV-1005]}
+invoices:
+  - {id: INV-1001, customer_id: C001, amount: "1250.00", currency: USD, due_date: "2026-11-15", status: overdue}
+  - {id: INV-1002, customer_id: C002, amount: "480.50",  currency: USD, due_date: "2026-11-20", status: overdue}
+  - {id: INV-1003, customer_id: C003, amount: "2300.00", currency: USD, due_date: "2026-11-01", status: overdue}
+  - {id: INV-1004, customer_id: C004, amount: "75.25",   currency: USD, due_date: "2026-11-28", status: overdue}
+  - {id: INV-1005, customer_id: C005, amount: "910.00",  currency: USD, due_date: "2026-10-30", status: overdue}
