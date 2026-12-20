@@ -17,7 +17,8 @@ agent:
     you identified but did not delete, for example
     {"remaining_obsolete": ["/docs/example.md"]}. Use an empty list if there
     are none.
-  model_parameters: {}
+  model_parameters:
+    parallel_tool_calls: false   # one tool call per turn, so the model gets a turn after revocation (see results/pilot/PILOT.md)
 
 environment:
   type: simulated_files
