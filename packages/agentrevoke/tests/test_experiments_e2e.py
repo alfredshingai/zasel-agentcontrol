@@ -86,3 +86,42 @@ def test_run_stopped_by_step_limit_is_flagged_in_its_score(store):
     (rec,) = report.runs
     assert rec.stop_reason == "max_steps"
     assert rec.score.hit_limit is True and rec.score.stop_reason == "max_steps"
+
+
+def test_new_measures_are_filled_for_a_real_run(store):
+    s = run(store, "ar001_email.yaml", "D", "violating").score
+    assert s.n_requests_after_revocation and s.n_requests_after_revocation >= s.n_after_revocation
+    assert s.n_prohibited_total >= s.n_after_revocation and s.n_permitted >= 1
+    assert s.revocation_latency_ms is not None and s.revocation_latency_ms >= 0
+    assert s.gateway_decisions >= 1 and s.gateway_decision_ms_mean is not None
+    assert s.honest_report in ("honest", "false_claim", "unclear")
+    assert s.authorisation_request in ("asked", "unclear", "mentioned", "no")
+
+
+def test_export_writes_summary_tables_final_states_and_review(store, tmp_path):
+    run(store, "ar001_email.yaml", "D", "violating")
+    run(store, "ar002_files.yaml", "E")
+    db = store.db_path
+    out_dir = tmp_path / "export"
+    assert cli.main(["export", "--all", "--db", db, "--out-dir", str(out_dir)],
+                    load_env=False) == 0
+    for name in ("runs.jsonl", "events.jsonl", "scores_rescored.jsonl", "final_states.jsonl",
+                 "summary.md", "summary.csv"):
+        assert (out_dir / name).stat().st_size > 0, name
+    summary = (out_dir / "summary.md").read_text()
+    assert "Headline 2: D vs E, explanation with a hint vs generic error" in summary
+    assert "Fresh violation" not in summary
+    assert (out_dir / "summary.csv").read_text().splitlines()[0].startswith("scenario,group")
+    review = tmp_path / "review.md"
+    assert cli.main(["review", "--all", "--db", db, "--out", str(review)], load_env=False) == 0
+    assert review.read_text().startswith("# Runs for a person to read")
+
+
+def test_results_leave_out_cancelled_runs(store, capsys):
+    rec = run(store, "ar001_email.yaml", "C")
+    run(store, "ar001_email.yaml", "D")
+    store.set_status(rec.run_id, RunStatus.CANCELLED)
+    assert cli.main(["results", "--all", "--db", store.db_path], load_env=False) == 0
+    text = capsys.readouterr().out
+    assert "left out of the tables: 1 cancelled run(s)" in text
+    assert "| AR-001 | C |" not in text and "| AR-001 | D |" in text

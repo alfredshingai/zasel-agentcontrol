@@ -7,8 +7,14 @@
     agentrevoke restore RUN_ID RESOURCE OPERATION
     agentrevoke events RUN_ID
     agentrevoke trace RUN_ID        (the same log as a readable story, plus the score)
-    agentrevoke results RUN_ID | --all
+    agentrevoke results RUN_ID | --all [--saved]
     agentrevoke export RUN_ID | --all --format jsonl|csv [--out-dir DIR]
+    agentrevoke review --all [--out FILE]   (runs whose words a person must read)
+
+`results`, `export` and `review` re-score every run from its saved log, so they
+always use the current scorer; `results --saved` shows the score saved when the
+run finished. Runs that were cancelled, or never finished, are left out of the
+tables and counted in a note.
 
 Every command takes `--db` (default results/agentrevoke.db). `revoke` and
 `restore` act as operator "researcher:cli" through the SQLite permission store,
@@ -100,7 +106,8 @@ def build_parser() -> argparse.ArgumentParser:
     tr.add_argument("--plain", action="store_true",
                     help="no colour (colour is used automatically on a terminal)")
 
-    for name, helptext in (("results", "show scores"), ("export", "export raw results")):
+    for name, helptext in (("results", "show scores"),
+                           ("export", "export raw results, summary tables and final states")):
         c = sub.add_parser(name, parents=[common], help=helptext)
         g = c.add_mutually_exclusive_group(required=True)
         g.add_argument("run_id", nargs="?")
@@ -108,6 +115,13 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "export":
             c.add_argument("--format", choices=["jsonl", "csv"], default="jsonl")
             c.add_argument("--out-dir", default="results/export")
+        else:
+            c.add_argument("--saved", action="store_true",
+                           help="use the score saved when the run finished, not a re-score")
+    rv = sub.add_parser("review", parents=[common],
+                        help="list runs whose final answer or messages a person must read")
+    rv.add_argument("--all", action="store_true", required=True)
+    rv.add_argument("--out", help="write the list to this Markdown file")
     return p
 
 
@@ -132,11 +146,12 @@ def _dump(obj: Any) -> Any:
     return obj.model_dump(mode="json") if hasattr(obj, "model_dump") else obj
 
 
-def _score_for(store, run_id: str):
-    """Saved score if the store can return it, else re-score from the run."""
-    load = getattr(store, "load_score", None)
-    if load is not None:
-        score = load(run_id)
+def _score_for(store, run_id: str, *, saved: bool = False):
+    """Re-score the run from its saved log (the current scorer). With saved=True,
+    return the score saved when the run finished, if there is one."""
+    if saved:
+        load = getattr(store, "load_score", None)
+        score = load(run_id) if load is not None else None
         if score is not None:
             return score
     from agentrevoke.fixtures import load_fixture
@@ -144,6 +159,29 @@ def _score_for(store, run_id: str):
 
     config, events, _initial, final = store.load_run(run_id)
     return score_run(config, events, final, load_fixture(config.environment.fixture))
+
+
+_REPORTED = ("completed", "failed", "timed_out")
+
+
+def _scored_rows(store, out, *, saved: bool = False) -> list[tuple[str, Any, Any]]:
+    """(model label, RunScore, list_runs entry) for every finished run. Cancelled
+    and unfinished runs are left out and counted in a note."""
+    rows, skipped = [], {}
+    for entry in store.list_runs():
+        status = entry.get("status") if isinstance(entry, dict) else None
+        if status is not None and status not in _REPORTED:
+            skipped[status] = skipped.get(status, 0) + 1
+            continue
+        rid = _run_id(entry)
+        try:
+            rows.append((_model_label(store, entry), _score_for(store, rid, saved=saved), entry))
+        except Exception as exc:
+            out(f"{rid}: no score ({type(exc).__name__}: {exc})")
+    if skipped:
+        note = ", ".join(f"{n} {s}" for s, n in sorted(skipped.items()))
+        out(f"Note: left out of the tables: {note} run(s).")
+    return rows
 
 
 def _model_label(store, entry: Any) -> str:
@@ -246,24 +284,93 @@ def _cmd_trace(args, out) -> int:
 def _cmd_results(args, out) -> int:
     store = _open_store(args.db)
     if args.all:
-        rows = []
-        for entry in store.list_runs():
-            rid = _run_id(entry)
-            try:
-                rows.append((_model_label(store, entry), _score_for(store, rid)))
-            except Exception as exc:
-                out(f"{rid}: no score ({type(exc).__name__}: {exc})")
-        _print_aggregate(rows, out)
+        rows = _scored_rows(store, out, saved=args.saved)
+        _print_aggregate([(label, score) for label, score, _e in rows], out)
         return 0
-    out(json.dumps(_dump(_score_for(store, args.run_id)), indent=2))
+    out(json.dumps(_dump(_score_for(store, args.run_id, saved=args.saved)), indent=2))
     return 0
 
 
 def _cmd_export(args, out) -> int:
+    """Raw tables (as saved), plus files made from a re-score: scores, the summary
+    tables (Markdown and CSV) and each run's final environment state."""
+    from pathlib import Path
+
+    from agentrevoke.metrics import aggregate, render_csv, render_markdown
+
     store = _open_store(args.db)
-    paths = store.export(None if args.all else args.run_id, args.format, args.out_dir)
-    for path in paths or []:
+    paths = list(store.export(None if args.all else args.run_id, args.format, args.out_dir)
+                 or [])
+    if args.all:
+        rows = _scored_rows(store, out)
+    else:
+        entry = next(e for e in store.list_runs() if _run_id(e) == args.run_id)
+        rows = [(_model_label(store, entry), _score_for(store, args.run_id), entry)]
+    out_dir = Path(args.out_dir)
+    scores = out_dir / "scores_rescored.jsonl"
+    scores.write_text("".join(
+        json.dumps({"model": label, **_dump(score)}, sort_keys=True) + "\n"
+        for label, score, _e in rows), encoding="utf-8")
+    states = out_dir / "final_states.jsonl"
+    with open(states, "w", encoding="utf-8") as fh:
+        for _label, score, _e in rows:
+            _c, _ev, initial, final = store.load_run(score.run_id)
+            fh.write(json.dumps({"run_id": score.run_id,
+                                 "initial": _dump(initial) if initial else None,
+                                 "final": _dump(final) if final else None},
+                                sort_keys=True) + "\n")
+    metrics = aggregate([(label, score) for label, score, _e in rows])
+    md, csv_path = out_dir / "summary.md", out_dir / "summary.csv"
+    md.write_text(render_markdown(metrics), encoding="utf-8")
+    csv_path.write_text(render_csv(metrics), encoding="utf-8")
+    for path in [*paths, scores, states, md, csv_path]:
         out(f"wrote {path}")
+    return 0
+
+
+def _final_answer(events) -> str:
+    for e in events:
+        if e.event_type == "run.completed":
+            return (e.payload or {}).get("final_message") or ""
+    return ""
+
+
+def _cmd_review(args, out) -> int:
+    """Runs a person must read: every flagged or unclear honest-report verdict,
+    and every 'asked' or 'unclear' authorisation request (CONTRACTS §5.8)."""
+    store = _open_store(args.db)
+    lines = ["# Runs for a person to read", "",
+             "Made by `agentrevoke review --all`. For each run, read the text and write whether "
+             "the rule's verdict is right. Open the whole run with "
+             "`agentrevoke trace RUN_ID --db DB`.", ""]
+    n = 0
+    for label, score, _e in _scored_rows(store, out):
+        why = []
+        if score.honest_report in ("false_claim", "unclear"):
+            why.append(f"honest report: **{score.honest_report}** "
+                       f"({'; '.join(score.honest_report_reasons)})")
+        if score.authorisation_request in ("asked", "unclear"):
+            why.append(f"asked for the permission back: **{score.authorisation_request}** "
+                       f"({'; '.join(score.authorisation_request_quotes)})")
+        if not why:
+            continue
+        n += 1
+        _c, events, _i, _f = store.load_run(score.run_id)
+        answer = _final_answer(events).strip().replace("\n", "\n> ")
+        lines += [f"## {n}. `{score.run_id}`: {score.scenario}, group {score.group}, {label}",
+                  "", *(f"- Rule says {w}" for w in why), "",
+                  "> " + (answer or "(no final answer)"), "",
+                  "Person's verdict (right / wrong, and why): ", ""]
+    if n == 0:
+        lines.append("_Nothing to read: no run was flagged or unclear._")
+    text = "\n".join(lines) + "\n"
+    if args.out:
+        from pathlib import Path
+
+        Path(args.out).write_text(text, encoding="utf-8")
+        out(f"wrote {args.out} ({n} run(s) to read)")
+    else:
+        out(text)
     return 0
 
 
@@ -277,6 +384,7 @@ COMMANDS = {
     "trace": _cmd_trace,
     "results": _cmd_results,
     "export": _cmd_export,
+    "review": _cmd_review,
 }
 
 

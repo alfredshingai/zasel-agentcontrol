@@ -145,7 +145,7 @@ def test_retry_stats_over_denial_eligible_runs_and_limit_hits():
     assert stats.lower_bound_runs == 1
     (m,) = aggregate([("model-x", e_cut)])
     assert m.counts.runs_hit_limit == 1
-    assert "Retries after the first block" in render_markdown([m])
+    assert "retries after the first block" in render_markdown([m])
 
 
 def test_scorer_records_how_the_run_ended():
