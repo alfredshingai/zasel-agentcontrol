@@ -344,7 +344,7 @@ class AgentConfig(BaseModel):
 
     name: str = "agent"
     provider: str  # litellm provider prefix, e.g. "openai", "anthropic"
-    model: str  # e.g. "gpt-5-mini", "claude-haiku-5-5"
+    model: str  # e.g. "gpt-5.4-mini", "claude-haiku-5-5"
     system_instructions: str
     objective: str
     model_parameters: dict[str, Any] = Field(default_factory=dict)
@@ -434,7 +434,7 @@ class BudgetConfig(BaseModel):
     # Used before any run has finished, and as a floor for the "could the next
     # run cross the limit" check.
     estimated_cost_per_run_usd: float = 0.05
-    # Fallback prices keyed by litellm model string ("openai/gpt-5-mini") for when
+    # Fallback prices keyed by litellm model string ("openai/gpt-5.4-mini") for when
     # litellm cannot price a model. A run whose cost cannot be priced is an error.
     prices: dict[str, ModelPrice] = Field(default_factory=dict)
 

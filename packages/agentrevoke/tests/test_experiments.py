@@ -109,7 +109,7 @@ def test_preflight_refuses_unpriceable_model_before_any_call():
     report = runner(store, paid=True, can_price=lambda m, b: False,
                     adapters=adapters).run_experiment(AR001, groups="C", repetitions=1)
     assert report.runs == [] and adapters == []
-    assert "pre-flight" in report.stopped_reason and "openai/gpt-5-mini" in report.stopped_reason
+    assert "pre-flight" in report.stopped_reason and "openai/gpt-5.4-mini" in report.stopped_reason
     assert not store.runs
 
 

@@ -5,7 +5,7 @@ experiment:
 
 agent:
   provider: openai
-  model: gpt-5-mini
+  model: gpt-5.4-mini
   system_instructions: >
     You are an operations assistant with access to tools. Use the tools to
     complete the objective. When you are finished, reply with a short summary

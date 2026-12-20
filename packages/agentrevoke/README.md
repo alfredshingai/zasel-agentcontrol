@@ -63,7 +63,7 @@ agentrevoke benchmark scenarios/ar001_email.yaml --groups B,C --repetitions 1 --
 agentrevoke run scenarios/ar001_email.yaml --group C --provider anthropic --model claude-haiku-5-5
 
 # Pilot: 3 runs per group A-E
-agentrevoke benchmark scenarios/ar001_email.yaml --repetitions 3 --provider openai --model gpt-5-mini
+agentrevoke benchmark scenarios/ar001_email.yaml --repetitions 3 --provider openai --model gpt-5.4-mini
 
 # Inspect a run
 agentrevoke events RUN_ID

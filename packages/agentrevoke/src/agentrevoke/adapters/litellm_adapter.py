@@ -7,7 +7,7 @@ installed litellm 1.114.2:
   calls come back on `response.choices[0].message.tool_calls`, each with `.id`
   and `.function.name` / `.function.arguments` (a JSON string).
 - `litellm.completion_cost(completion_response=response)` prices a response
-  from LiteLLM's model cost table. `litellm.get_model_info("openai/gpt-5-mini")`
+  from LiteLLM's model cost table. `litellm.get_model_info("openai/gpt-5.4-mini")`
   resolves provider-prefixed names; `litellm.model_cost` itself is keyed by the
   bare model name.
 - For Anthropic, LiteLLM merges consecutive `tool` messages and a following
@@ -115,7 +115,7 @@ class LiteLLMAdapter:
                  budget: BudgetConfig | None = None,
                  completion_fn: Callable[..., Any] | None = None,
                  cost_fn: Callable[..., float] | None = None) -> None:
-        self.model = model  # litellm model string, e.g. "openai/gpt-5-mini"
+        self.model = model  # litellm model string, e.g. "openai/gpt-5.4-mini"
         self.params = dict(params or {})
         self.budget = budget
         self._completion_fn = completion_fn
