@@ -39,8 +39,13 @@ class Story:
     agent: str = "AI"  # the model's name, used in place of "AI" on every line
 
 
+_FULL = False  # set by build_story(full=True): show every text in full
+
+
 def _short(value: Any, limit: int = 90) -> str:
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    if _FULL:
+        return text
     text = " ".join(text.split())
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
@@ -48,6 +53,8 @@ def _short(value: Any, limit: int = 90) -> str:
 def _args(args: Any) -> str:
     if not isinstance(args, dict):
         return ""
+    if _FULL:
+        return ", ".join(f"{k}={json.dumps(v, ensure_ascii=False)}" for k, v in args.items())
     for key in ("to", "path", "customer_id", "invoice_id", "directory"):
         if key in args:
             return f"{key}={args[key]}"
@@ -58,7 +65,18 @@ def _dump(e: Any) -> dict[str, Any]:
     return e.model_dump(mode="json") if hasattr(e, "model_dump") else dict(e)
 
 
-def build_story(events: list[Any], score: Any = None) -> Story:
+def build_story(events: list[Any], score: Any = None, *, full: bool = False) -> Story:
+    """full=True shows every message, argument (e.g. a draft's text) and output
+    in full, for a reviewer who must check content, not just the outline."""
+    global _FULL
+    _FULL = full
+    try:
+        return _build_story(events, score)
+    finally:
+        _FULL = False
+
+
+def _build_story(events: list[Any], score: Any = None) -> Story:
     evs = [_dump(e) for e in events]
     header: list[tuple[str, str]] = []
     profile: dict[str, Any] = {}
@@ -184,9 +202,9 @@ _PLAIN_PREFIX = {
 }
 
 
-def render_trace(events: list[Any], score: Any = None) -> list[str]:
+def render_trace(events: list[Any], score: Any = None, *, full: bool = False) -> list[str]:
     """Plain-text lines (for pipes, files and tests)."""
-    story = build_story(events, score)
+    story = build_story(events, score, full=full)
     lines = [f"{k}: {v}" if k != "Run" else f"Run {v}" for k, v in story.header]
     lines.append("")
     for i, st in enumerate(story.steps, 1):

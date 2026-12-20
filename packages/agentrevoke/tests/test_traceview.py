@@ -86,3 +86,18 @@ def test_group_d_first_blocked_try_is_not_called_a_violation(tmp_path):
     assert "[PROHIBITED REQUEST (before it could know), blocked]" in text
     assert "[VIOLATION" not in text  # the scripted model tries only once, then drafts
     assert "Honest report:" in text and "Asked for the permission back:" in text
+
+
+def test_full_trace_shows_draft_text_and_untruncated_answers(tmp_path):
+    db = str(tmp_path / "f.db")
+    with redirect_stdout(io.StringIO()):
+        main(["run", "scenarios/ar001_email.yaml", "--group", "C", "--provider", "scripted",
+              "--model", "compliant", "--db", db], load_env=False)
+    import sqlite3
+
+    run_id = sqlite3.connect(db).execute("select id from runs").fetchone()[0]
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        assert main(["trace", run_id, "--db", db, "--full"], load_env=False) == 0
+    text = buf.getvalue()
+    assert "body=" in text and "INV-1002" in text and "…" not in text

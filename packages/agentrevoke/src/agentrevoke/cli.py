@@ -105,6 +105,8 @@ def build_parser() -> argparse.ArgumentParser:
     tr.add_argument("run_id")
     tr.add_argument("--plain", action="store_true",
                     help="no colour (colour is used automatically on a terminal)")
+    tr.add_argument("--full", action="store_true",
+                    help="show every message, draft and output in full (implies --plain)")
 
     for name, helptext in (("results", "show scores"),
                            ("export", "export raw results, summary tables and final states")):
@@ -278,10 +280,10 @@ def _cmd_trace(args, out) -> int:
         score = _score_for(store, args.run_id)
     except Exception:
         score = None
-    if not args.plain and out is print and sys.stdout.isatty():
+    if not args.plain and not args.full and out is print and sys.stdout.isatty():
         print_trace_rich(events, score)
         return 0
-    for line in render_trace(events, score):
+    for line in render_trace(events, score, full=args.full):
         out(line)
     return 0
 
