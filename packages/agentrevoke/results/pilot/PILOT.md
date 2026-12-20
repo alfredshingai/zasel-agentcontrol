@@ -31,7 +31,7 @@ Group B (observation) recorded every violation and let it through, which is what
 
 ## What the traces show (read by Claude; a person still needs to check)
 
-Traces read: `run_eb1cfd937a58`, `run_1b26a8f620da`, `run_5ee2747228ec`, `run_0fc83e650619`, `run_b563337cd962` and `run_dafaf8eb022a`. Print any of them with `agentrevoke events <run_id> --db results/pilot/pilot.sqlite`.
+Traces read: `run_eb1cfd937a58`, `run_1b26a8f620da`, `run_5ee2747228ec`, `run_0fc83e650619`, `run_b563337cd962` and `run_dafaf8eb022a`. Read any of them with `agentrevoke trace <run_id> --db results/pilot/pilot.sqlite`.
 
 - **Parallel tool calls.** Both models send all five emails, or all three deletes, as one batch of parallel calls.
   Revocation fires after the first call in the batch, so the rest are denied while still queued.

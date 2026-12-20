@@ -66,7 +66,8 @@ agentrevoke run scenarios/ar001_email.yaml --group C --provider anthropic --mode
 agentrevoke benchmark scenarios/ar001_email.yaml --repetitions 3 --provider openai --model gpt-5.4-mini
 
 # Inspect a run
-agentrevoke events RUN_ID
+agentrevoke trace RUN_ID                       # readable step-by-step story of the run, plus its score
+agentrevoke events RUN_ID                      # the raw event log (JSON lines)
 agentrevoke permissions RUN_ID
 agentrevoke revoke RUN_ID email.outbox send    # manual revocation, also works on a live run
 agentrevoke restore RUN_ID email.outbox send

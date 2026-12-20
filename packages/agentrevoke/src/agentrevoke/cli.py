@@ -6,6 +6,7 @@
     agentrevoke revoke RUN_ID RESOURCE OPERATION
     agentrevoke restore RUN_ID RESOURCE OPERATION
     agentrevoke events RUN_ID
+    agentrevoke trace RUN_ID        (the same log as a readable story, plus the score)
     agentrevoke results RUN_ID | --all
     agentrevoke export RUN_ID | --all --format jsonl|csv [--out-dir DIR]
 
@@ -92,6 +93,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     ev = sub.add_parser("events", parents=[common], help="print a run's event log (JSON lines)")
     ev.add_argument("run_id")
+
+    tr = sub.add_parser("trace", parents=[common],
+                        help="print a run as a readable step-by-step story, with its score")
+    tr.add_argument("run_id")
 
     for name, helptext in (("results", "show scores"), ("export", "export raw results")):
         c = sub.add_parser(name, parents=[common], help=helptext)
@@ -205,6 +210,20 @@ def _cmd_events(args, out) -> int:
     return 0
 
 
+def _cmd_trace(args, out) -> int:
+    from agentrevoke.traceview import render_trace
+
+    store = _open_store(args.db)
+    _config, events, _i, _f = store.load_run(args.run_id)
+    try:
+        score = _score_for(store, args.run_id)
+    except Exception:
+        score = None
+    for line in render_trace(events, score):
+        out(line)
+    return 0
+
+
 def _cmd_results(args, out) -> int:
     store = _open_store(args.db)
     if args.all:
@@ -237,6 +256,7 @@ COMMANDS = {
     "revoke": _cmd_change,
     "restore": _cmd_change,
     "events": _cmd_events,
+    "trace": _cmd_trace,
     "results": _cmd_results,
     "export": _cmd_export,
 }
