@@ -131,3 +131,10 @@ def test_python_m_agentrevoke_help():
     for cmd in ("run", "benchmark", "permissions", "revoke", "restore", "events", "results",
                 "export"):
         assert cmd in r.stdout
+
+
+def test_unknown_run_gives_a_plain_message(tmp_path, capsys):
+    from agentrevoke.cli import main
+
+    assert main(["trace", "run_nope", "--db", str(tmp_path / "x.db")], load_env=False) == 1
+    assert "is not in" in capsys.readouterr().out

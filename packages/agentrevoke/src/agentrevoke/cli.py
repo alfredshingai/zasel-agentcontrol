@@ -404,7 +404,15 @@ def main(argv: Sequence[str] | None = None, *, load_env: bool = True) -> int:
         load_dotenv(find_dotenv(usecwd=True), override=False)  # never printed
     if args.command in ("run", "benchmark"):
         _stop_on_sigterm()
-    return COMMANDS[args.command](args, print)
+    try:
+        return COMMANDS[args.command](args, print)
+    except KeyError as exc:
+        if not str(exc).startswith("\"unknown run"):
+            raise
+        print(f"Run {getattr(args, 'run_id', '?')} is not in {args.db}. "
+              "Check the run ID, or pass the right database with --db "
+              "(for example results/full/full.sqlite for the full study).")
+        return 1
 
 
 def _stop_on_sigterm() -> None:
