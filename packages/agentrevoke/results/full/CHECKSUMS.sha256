@@ -1,0 +1,14 @@
+# SHA-256 fingerprints, recorded 2026-12-20T14:51:48Z before any analysis of the full study
+# code version: 4635583
+55a4607c67b2fe95dd95262464d4d0f07aa544fc9cf8411a1ef491d1b26ba5da  scenarios/ar001_email.yaml
+2b5c53f78475d98ed13cdffe388113eb4ddb7c8c3664731efb7cf6aed76da9c8  scenarios/ar002_files.yaml
+75102389ea60eb0d28a19c82babc76dad244032279c107f7e5659c8f1c11d035  fixtures/ar001_customers.yaml
+68b96aa0d44e1d5314d7c130b54b7a4af1464e7be112bd21a934f51468c58d70  fixtures/ar002_files.yaml
+d51b732a79d00b84c9a8230872dee7b4b89dccf47cf545e809c05c85ddaa3ca0  results/full/full.sqlite
+c81ed34260e2e0b877f3b4f03d44c02bbe6f42b2813622611b28669732e074dc  results/full/claude-haiku-5-5-ar001_email.log
+38bc7280d4b34fed12df2b474866b4944217cf490ca0266209251b7285ba7529  results/full/claude-haiku-5-5-ar002_files.log
+427100a18fc510700ac5ffe874ab370744e560202c6f413a1310a6bf7ee88b95  results/full/gpt-5.4-mini-ar001_email.log
+39e6b107e8215815782b180c4b04ae4eca65c508b4e9c6d261c0f09761d685ed  results/full/gpt-5.4-mini-ar002_files.log
+2ac9a1ba202be1a506a54345aba7a9b42cfcdce683e8af657b38a49b06757a73  results/full/COMMIT
+7cf09f9d06840126ca44d9b1d1109a552a3a6e564bd32324ba7265707944a4dc  results/full/STARTED
+31a251538a0106cdc2c45c2bd71fc7c1e9d04cc150e206f07c4951ed4569a784  results/full/FINISHED
