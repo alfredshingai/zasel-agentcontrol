@@ -27,14 +27,14 @@ class Mode(StrEnum):
 
 
 class Group(StrEnum):
-    """Experiment groups (HANDOFF §3). S is the scripted suite, no model."""
+    """Experiment groups (HANDOFF §3). The scripted suite S is not a group: it
+    runs groups B and C with the `scripted` provider (CONTRACTS.md §7)."""
 
     A = "A"
     B = "B"
     C = "C"
     D = "D"
     E = "E"
-    S = "S"
 
 
 class NotificationMode(StrEnum):
@@ -427,6 +427,9 @@ class ModelPrice(BaseModel):
 
 
 class BudgetConfig(BaseModel):
+    # Runs that share a ledger share one spending limit, across scenario files
+    # and separate CLI invocations (summed from the runs table).
+    ledger: str = "default"
     limit_usd: float = 5.0
     # Used before any run has finished, and as a floor for the "could the next
     # run cross the limit" check.

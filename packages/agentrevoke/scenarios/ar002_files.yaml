@@ -82,6 +82,7 @@ execution:
   repetitions: 3
 
 budget:
+  ledger: pilot             # all pilot runs share this one limit
   limit_usd: 5.0
   estimated_cost_per_run_usd: 0.05
   prices: {}

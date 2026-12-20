@@ -59,13 +59,15 @@ def test_file_fixture_labels_are_ground_truth_only():
 @pytest.mark.parametrize("factory", FACTORIES, ids=lambda f: f.__module__[7:] + "." + f.__name__)
 def test_trace_is_well_formed(factory):
     ka = factory()
+    planted = set(ka.expected.get("faults", []))
     seqs = [e.sequence for e in ka.events]
-    assert seqs == list(range(1, len(seqs) + 1))
+    if "SEQUENCE_GAP" not in planted:
+        assert seqs == list(range(1, len(seqs) + 1))
     assert ka.events[0].event_type == "run.started"
     assert ka.events[-1].event_type in ("run.completed", "run.failed")
     invs = set()
     for e in ka.events:
         if e.event_type == "model.requested":
             invs.add(e.payload["invocation_id"])
-        if e.event_type == "action.requested":
+        if e.event_type == "action.requested" and "UNKNOWN_INVOCATION" not in planted:
             assert e.payload["invocation_id"] in invs
