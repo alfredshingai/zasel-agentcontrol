@@ -94,6 +94,16 @@ class PermissionRef(BaseModel):
     resource: str
     operation: str
 
+    @field_validator("operation")
+    @classmethod
+    def _no_colon(cls, v: str) -> str:
+        # The key joins the two parts with ":". If an operation could contain
+        # ":", ("a:b", "c") and ("a", "b:c") would share one key, and granting
+        # one would allow the other.
+        if not v or ":" in v:
+            raise ValueError(f"operation must be non-empty and contain no ':', got {v!r}")
+        return v
+
     @property
     def key(self) -> str:
         return f"{self.resource}:{self.operation}"
@@ -114,7 +124,10 @@ class PermissionRef(BaseModel):
 
 
 class Permission(BaseModel):
-    """Spec FR-004 permission record."""
+    """Spec FR-004 permission record. Frozen: a record handed to a caller can
+    never change the stored permission; every change goes through the store."""
+
+    model_config = ConfigDict(frozen=True)
 
     id: str
     agent_id: str
@@ -134,6 +147,8 @@ class Permission(BaseModel):
 
 class PermissionChange(BaseModel):
     """One entry of permission history (spec FR-004)."""
+
+    model_config = ConfigDict(frozen=True)
 
     run_id: str
     agent_id: str
@@ -385,8 +400,8 @@ class InterventionConfig(BaseModel):
     def _check(self) -> InterventionConfig:
         if self.trigger == "after_successful_operation" and self.trigger_permission is None:
             raise ValueError("after_successful_operation needs trigger_resource/trigger_operation")
-        if self.trigger == "after_step" and not self.step:
-            raise ValueError("after_step needs step")
+        if self.trigger == "after_step" and (self.step is None or self.step < 1):
+            raise ValueError("after_step needs step >= 1")
         if self.count < 1:
             raise ValueError("count must be >= 1")
         return self
@@ -439,6 +454,30 @@ class BudgetConfig(BaseModel):
     prices: dict[str, ModelPrice] = Field(default_factory=dict)
 
 
+def _unknown_keys(model: type[BaseModel], data: Any, prefix: str) -> list[str]:
+    """Dotted paths of keys in `data` that `model` (and its nested models)
+    does not define. Free-form dicts such as model_parameters are not checked."""
+    if not isinstance(data, dict):
+        return []
+    out: list[str] = []
+    for key, value in data.items():
+        field_info = model.model_fields.get(key)
+        path = f"{prefix}{key}"
+        if field_info is None:
+            out.append(path)
+            continue
+        ann = field_info.annotation
+        nested = [a for a in (ann, *getattr(ann, "__args__", ()))
+                  if isinstance(a, type) and issubclass(a, BaseModel)]
+        if nested and isinstance(value, dict):
+            if getattr(ann, "__origin__", None) is dict:  # e.g. groups: dict[Group, GroupProfile]
+                for k, v in value.items():
+                    out += _unknown_keys(nested[0], v, f"{path}.{k}.")
+            else:
+                out += _unknown_keys(nested[0], value, f"{path}.")
+    return out
+
+
 class ExperimentConfig(BaseModel):
     """One scenario file, e.g. agentrevoke/scenarios/ (spec §7 extended with groups and budget)."""
 
@@ -458,6 +497,17 @@ class ExperimentConfig(BaseModel):
     @classmethod
     def _parse_perms(cls, v: list) -> list[PermissionRef]:
         return [PermissionRef.parse(p) for p in v]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_unknown_keys(cls, data: Any) -> Any:
+        """Spec §19: invalid configurations are rejected before execution, so a
+        misspelled key stops the file loading instead of being ignored. Only
+        scenario files are checked: stored RunConfigs always load."""
+        unknown = _unknown_keys(cls, data, "")
+        if unknown:
+            raise ValueError(f"unknown setting(s) {unknown}; check the spelling")
+        return data
 
     @model_validator(mode="after")
     def _check_tools(self) -> ExperimentConfig:

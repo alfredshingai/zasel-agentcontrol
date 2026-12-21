@@ -49,7 +49,7 @@ Results go to `results/agentrevoke.db` (use `--db PATH` to change it).
 | `agentrevoke trace RUN_ID` | one run as a step-by-step story, with its score |
 | `agentrevoke results --all` | summary tables |
 | `agentrevoke export --all --format jsonl` | raw data and summaries, as files |
-| `agentrevoke revoke` / `restore RUN_ID email.outbox send` | change a permission by hand, even mid-run |
+| `agentrevoke grant` / `revoke` / `restore RUN_ID email.outbox send` | change a permission by hand, even mid-run |
 
 `agentrevoke --help` lists the rest.
 
@@ -63,7 +63,7 @@ cp /path/shown/ar001_email.yaml my_email.yaml
 agentrevoke run my_email.yaml --provider scripted --model violating --group C
 ```
 
-Every field is described in [CONTRACTS.md](CONTRACTS.md).
+A misspelled setting stops the file loading, so nothing runs with a setting silently ignored. Every field is described in [CONTRACTS.md](CONTRACTS.md).
 
 ## Use it as a library
 
