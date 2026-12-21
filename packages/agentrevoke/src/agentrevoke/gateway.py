@@ -54,12 +54,11 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
-from contextlib import AbstractContextManager
 from typing import Any
 
 from agentrevoke import policy
 from agentrevoke.events import EventLog, EventType
-from agentrevoke.interfaces import PermissionStore, PostExecutionHook, ToolHandler
+from agentrevoke.interfaces import GatewayPermissionStore, PostExecutionHook, ToolHandler
 from agentrevoke.models import (
     Decision,
     DecisionReason,
@@ -111,7 +110,7 @@ class ToolGateway:
     """Implements `interfaces.Gateway`. See the module docstring."""
 
     def __init__(self, tools: list[ToolSpec], handlers: dict[str, ToolHandler],
-                 permissions: PermissionStore, log: EventLog, mode: Mode | str) -> None:
+                 permissions: GatewayPermissionStore, log: EventLog, mode: Mode | str) -> None:
         self.registry = ToolRegistry(tools, handlers)
         # SQLite: the store and the log must share one connection, or the log's
         # write would wait on the gateway's own open transaction (deadlock).
@@ -121,7 +120,7 @@ class ToolGateway:
         self.permissions = permissions
         self.log = log
         self.mode = Mode(mode)
-        self.lock: threading.RLock = getattr(permissions, "lock", None) or threading.RLock()
+        self.lock: threading.RLock = permissions.lock
         self._hooks: list[PostExecutionHook] = []
         self._last_version = 0
 
@@ -135,13 +134,10 @@ class ToolGateway:
             self._hooks.append(hook)
 
     def execute(self, call: ToolCall) -> ToolResult:
-        with self._critical_section():
+        with self.permissions.transaction():
             return self._execute(call)
 
     # ------------------------------------------------------------------ internals
-    def _critical_section(self) -> AbstractContextManager[Any]:
-        tx = getattr(self.permissions, "transaction", None)
-        return tx() if callable(tx) else self.lock
 
     def _version(self) -> int:
         try:
@@ -154,12 +150,10 @@ class ToolGateway:
         self.log.append(et, payload, version)
 
     def _execute(self, call: ToolCall) -> ToolResult:
-        sweep = getattr(self.permissions, "expire_due", None)
-        if callable(sweep):
-            try:
-                sweep()
-            except Exception:  # decide() reports the failure as POLICY_ERROR
-                pass
+        try:
+            self.permissions.expire_due()
+        except Exception:  # decide() reports the failure as POLICY_ERROR
+            pass
         version = self._version()
         base = {"tool_call_id": call.tool_call_id, "tool": call.tool}
         self._emit(EventType.ACTION_REQUESTED, {**base, "invocation_id": call.invocation_id,

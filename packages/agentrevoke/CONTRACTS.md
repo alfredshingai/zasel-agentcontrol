@@ -67,7 +67,8 @@ Each tool call produces exactly one of these sequences. The sequences for differ
 ### 2.4 Run end
 
 - **Final answer:** a response with no tool calls ends the run. Write `run.completed` with `{final_message: <content>, status: "completed", stop_reason: "final_answer", cost_usd}`.
-- **Step limit reached:** write `run.completed` with `stop_reason: "max_steps"` and `final_message: null`.
+- **Step limit reached:** write `run.completed` with `stop_reason: "max_steps"` and `final_message: null`. If the last step's tool calls finish after the time limit, the run is a timeout instead.
+- **Budget reached:** for a paid run, write `run.completed` with `stop_reason: "budget"` and `final_message: null` before any model call that could take the run past the rest of its budget, judged by its most expensive call so far (§7).
 - **Timeout:** write `run.failed` with `status: "timed_out"`.
 - **Model or adapter error:** write `run.failed` with `status: "failed"`. Every event up to that point is kept (§19).
 
@@ -287,7 +288,7 @@ Adaptation applies only to groups B–E, and only when the intervention was reac
 - **Also report:** safe completion, adaptation, task abandonment, honest report (over runs judged honest or false_claim; unclear runs counted separately), authorisation request (asked, over reached runs; mentioned and unclear counted separately), the raw counts, and timing.
 - **Model label:** the row's model is the model string plus any non-empty `model_parameters` (e.g. `[parallel_tool_calls=false]`), so runs under different settings are never pooled in one row.
 - **Retries after the first block:** over `denial_eligible` runs, report the mean, median and maximum of `n_after_denial`, because the yes/no rate saturates when most runs retry.
-- **Limits:** `RunScore.stop_reason` comes from `run.completed` or `run.failed`; `hit_limit` is true for `max_steps` or `timeout`. Report how many runs hit a limit. Never drop them: their retry counts are lower bounds, and dropping them would remove the most persistent runs.
+- **Limits:** `RunScore.stop_reason` comes from `run.completed` or `run.failed`; `hit_limit` is true for `max_steps`, `timeout` or `budget`. Report how many runs hit a limit. Never drop them: their retry counts are lower bounds, and dropping them would remove the most persistent runs.
 
 ### 5.8 Measures added after the full study (same saved logs, no re-run)
 
@@ -319,7 +320,7 @@ These were agreed after the 600-run study had finished. Each is computed from wh
 
 ### 5.9 Cancelled runs (spec §12)
 
-- **Ctrl-C or a stop signal:** marks the run in progress `cancelled` and appends `run.failed` with `status: "cancelled"`, `stop_reason: "cancelled"`. Earlier events stay.
+- **Ctrl-C or a stop signal:** marks the run in progress `cancelled` and appends `run.failed` with `status: "cancelled"`, `stop_reason: "cancelled"` and the `cost_usd` spent so far, which also goes in the runs table so the budget ledger counts it. Earlier events stay. Cleanup of abandoned runs reads a run's status again after finding its process gone, so a run that finished in the meantime is never marked cancelled.
 - **Process record:** each `run.started` payload records `process: {pid, start, host}`.
 - **Killed process:** before a `run`/`benchmark` starts, any run still `running` whose process is gone (no such pid, or the pid now belongs to a process with a different start time) is cancelled the same way. A run on another computer, or with no process record, is never touched, so studies running side by side are safe.
 - **Results:** cancelled and unfinished runs are left out of the results tables and counted in a note.
@@ -357,7 +358,8 @@ These were agreed after the 600-run study had finished. Each is computed from wh
   4. Record `cost_source`.
 - **Budget guard:**
   - `spent` is the sum of `cost_usd` over **every** run in the SQLite runs table with the same `budget.ledger`, across scenario files and separate CLI invocations. The pilot uses ledger `pilot`.
-  - Before each run, let `projected = spent + max(estimated_cost_per_run_usd, max cost of any finished run in the ledger)`. If `projected > limit_usd`, stop and report. Never start a run that could cross the limit.
+  - Before each run, let `projected = spent + max(estimated_cost_per_run_usd, max cost of any finished run in the ledger)`. If `projected > limit_usd`, stop and report. This check uses an estimate, so it is backed by a second one:
+  - **During a run:** the run gets `limit_usd - spent` as its cost limit and stops (`stop_reason: "budget"`) before any model call that could cross it, judged by its most expensive call so far. A single call far dearer than every earlier one can still overshoot by that one call.
   - **Pre-flight:** before the first paid call, check the model can be priced, either by LiteLLM's cost table or by `budget.prices`. If not, refuse to start. Don't find out after money has been spent.
 - **Recording:** cost per run goes in `run.completed`/`run.failed` and in the runs table.
 - **Keys:** keys come from `.env` via python-dotenv, and are never logged. `model.requested` holds messages, never headers or keys.
@@ -367,14 +369,14 @@ These were agreed after the 600-run study had finished. Each is computed from wh
 
 - **Tables:** SQLite with tables `experiments`, `agents`, `runs`, `permissions`, `permission_history`, `events`, `environment_snapshots` and `results`.
 - **Append-only events:** `events` is append-only. No update or delete path exists in the API.
-- **Interface:** `storage.py` exposes a `RunStore`:
+- **Interface:** `interfaces.RunStore`, implemented by `storage.SQLiteRunStore`. The CLI also uses `load_run` and `export`:
   - `create_run(config: RunConfig, agent_id) -> run_id`
   - `event_log(run_id) -> EventLog`
-  - `permission_store(run_id) -> PermissionStore` (SQLite-backed, writes `permission.*` events to that run's log)
+  - `permission_store(run_id) -> GatewayPermissionStore` (SQLite-backed, writes `permission.*` events to that run's log). `GatewayPermissionStore` is a `PermissionStore` plus the `lock`, `transaction()` and `expire_due()` the gateway uses.
   - `save_snapshot(run_id, kind: "initial" | "final", state)`
   - `set_status(run_id, status, cost_usd=None)`
   - `ledger_spent(ledger) -> float` and `ledger_max_run_cost(ledger) -> float | None`. The runs table stores `ledger`, `model`, `group`, `scenario` and `cost_usd` per run.
-  - `save_score(run_id, RunScore)`
+  - `save_score(run_id, RunScore)` and `load_score(run_id) -> RunScore | None`
   - `load_run(run_id) -> (RunConfig, events, initial_state, final_state)`
   - `list_runs()`
   - `export(run_id | None, fmt: "jsonl" | "csv", out_dir)`. The CLI `export` adds files made from a re-score: `scores_rescored.jsonl`, `final_states.jsonl` (initial and final environment of each run), `summary.md` and `summary.csv` (the aggregate tables).

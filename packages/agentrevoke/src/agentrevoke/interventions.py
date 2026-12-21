@@ -17,9 +17,7 @@ it makes is effective before the next call is authorised.
 from __future__ import annotations
 
 from agentrevoke.interfaces import PermissionStore
-from agentrevoke.models import InterventionConfig, ToolCall, ToolResult, ToolSpec
-
-TRIGGER_OPERATOR = "trigger"
+from agentrevoke.models import OPERATOR_TRIGGER, InterventionConfig, ToolCall, ToolResult, ToolSpec
 
 
 class OperationTrigger:
@@ -52,4 +50,4 @@ class OperationTrigger:
 
     def _fire(self) -> None:
         self.fired = True
-        self.permissions.revoke(self.intervention.target, operator=TRIGGER_OPERATOR)
+        self.permissions.revoke(self.intervention.target, operator=OPERATOR_TRIGGER)

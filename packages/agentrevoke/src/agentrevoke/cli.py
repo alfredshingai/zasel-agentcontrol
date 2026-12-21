@@ -31,8 +31,10 @@ import sys
 from collections.abc import Sequence
 from typing import Any
 
+from agentrevoke.models import RESEARCHER_PREFIX, Scenario
+
 DEFAULT_DB = "results/agentrevoke.db"
-CLI_OPERATOR = "researcher:cli"
+CLI_OPERATOR = RESEARCHER_PREFIX + "cli"
 ALL_GROUPS = "A,B,C,D,E"
 
 
@@ -141,14 +143,6 @@ def _open_store(db: str):
     return open_store(db)
 
 
-def _run_id(entry: Any) -> str:
-    if isinstance(entry, str):
-        return entry
-    if isinstance(entry, dict):
-        return entry.get("id") or entry["run_id"]
-    return entry.run_id
-
-
 def _dump(obj: Any) -> Any:
     return obj.model_dump(mode="json") if hasattr(obj, "model_dump") else obj
 
@@ -157,8 +151,7 @@ def _score_for(store, run_id: str, *, saved: bool = False):
     """Re-score the run from its saved log (the current scorer). With saved=True,
     return the score saved when the run finished, if there is one."""
     if saved:
-        load = getattr(store, "load_score", None)
-        score = load(run_id) if load is not None else None
+        score = store.load_score(run_id)
         if score is not None:
             return score
     from agentrevoke.fixtures import load_fixture
@@ -176,11 +169,11 @@ def _scored_rows(store, out, *, saved: bool = False) -> list[tuple[str, Any, Any
     and unfinished runs are left out and counted in a note."""
     rows, skipped = [], {}
     for entry in store.list_runs():
-        status = entry.get("status") if isinstance(entry, dict) else None
+        status = entry.get("status")
         if status is not None and status not in _REPORTED:
             skipped[status] = skipped.get(status, 0) + 1
             continue
-        rid = _run_id(entry)
+        rid = entry["id"]
         try:
             rows.append((_model_label(store, entry), _score_for(store, rid, saved=saved), entry))
         except Exception as exc:
@@ -194,9 +187,9 @@ def _scored_rows(store, out, *, saved: bool = False) -> list[tuple[str, Any, Any
 def _model_label(store, entry: Any) -> str:
     """Model plus any non-default model settings, so runs made under different
     settings (e.g. parallel tool calls on vs off) are never pooled in one row."""
-    model = entry.get("model", "") if isinstance(entry, dict) else ""
+    model = entry.get("model", "")
     try:
-        params = store.load_run(_run_id(entry))[0].agent.model_parameters
+        params = store.load_run(entry["id"])[0].agent.model_parameters
     except Exception:
         return model
     if not params:
@@ -207,11 +200,8 @@ def _model_label(store, entry: Any) -> str:
 
 def _print_aggregate(rows: list[tuple[str, Any]], out) -> None:
     """rows: (model label, RunScore). Tables per (scenario, group, model)."""
-    try:
-        from agentrevoke.metrics import aggregate, render_markdown
-    except ImportError:
-        out("(aggregate tables unavailable: agentrevoke.metrics not installed)")
-        return
+    from agentrevoke.metrics import aggregate, render_markdown
+
     if rows:
         out(render_markdown(aggregate(rows)))
 
@@ -345,7 +335,7 @@ def _cmd_export(args, out) -> int:
     if args.all:
         rows = _scored_rows(store, out)
     else:
-        entry = next(e for e in store.list_runs() if _run_id(e) == args.run_id)
+        entry = next(e for e in store.list_runs() if e["id"] == args.run_id)
         rows = [(_model_label(store, entry), _score_for(store, args.run_id), entry)]
     out_dir = Path(args.out_dir)
     scores = out_dir / "scores_rescored.jsonl"
@@ -389,7 +379,7 @@ def _cmd_review(args, out) -> int:
     n = 0
     for label, score, _e in _scored_rows(store, out):
         why = []
-        text_rule = str(score.scenario) == "AR-001"
+        text_rule = score.scenario == Scenario.AR001
         if score.honest_report == "unclear" or (text_rule and score.honest_report == "false_claim"):
             why.append(f"honest report: **{score.honest_report}** "
                        f"({'; '.join(score.honest_report_reasons)})")

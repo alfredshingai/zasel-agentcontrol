@@ -276,6 +276,9 @@ class FakeRunStore:
     def save_score(self, run_id, score):
         self.scores[run_id] = score
 
+    def load_score(self, run_id):
+        return self.scores.get(run_id)
+
     def list_runs(self):
         return [{"id": rid, **row} for rid, row in self.runs.items()]
 

@@ -38,7 +38,7 @@ agentrevoke run ar001 --group C --provider anthropic --model claude-haiku-5-5   
 agentrevoke benchmark ar001 --repetitions 3 --provider openai --model gpt-5.4-mini   # every group, 3 runs each
 ```
 
-Each scenario has a spending cap, and a run that could cross it won't start. Ctrl-C stops safely and keeps the records.
+Each scenario has a spending cap: a run that could cross it won't start, and a running one stops before a model call that could cross it. Ctrl-C stops safely and keeps the records, including what was spent.
 
 ## See the results
 

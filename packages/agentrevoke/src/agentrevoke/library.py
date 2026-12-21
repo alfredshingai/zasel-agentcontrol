@@ -37,6 +37,8 @@ from typing import Any
 from agentrevoke.events import InMemoryEventLog
 from agentrevoke.gateway import ToolGateway
 from agentrevoke.models import (
+    OPERATOR_SYSTEM,
+    RESEARCHER_PREFIX,
     EnvironmentType,
     Event,
     Mode,
@@ -50,7 +52,7 @@ from agentrevoke.models import (
 from agentrevoke.permissions import InMemoryPermissionStore
 from agentrevoke.registry import ToolRegistry
 
-DEVELOPER = "researcher:developer"
+DEVELOPER = RESEARCHER_PREFIX + "developer"
 
 
 def _schema_for(fn: Callable[..., Any]) -> dict[str, Any]:
@@ -112,7 +114,7 @@ class AgentRevoke:
             raise KeyError(f"agent {agent_id!r} is not registered") from None
 
     def grant(self, agent_id: str, resource: str, operation: str, *,
-              operator: str = "system", expires_at: datetime | None = None) -> Permission:
+              operator: str = OPERATOR_SYSTEM, expires_at: datetime | None = None) -> Permission:
         return self._agent(agent_id).store.grant(
             PermissionRef(resource=resource, operation=operation), operator=operator,
             expires_at=expires_at)

@@ -77,7 +77,7 @@ def rs(tmp_path):
 
 
 def test_schema_has_all_spec_tables(rs):
-    names = {r[0] for r in rs._read("SELECT name FROM sqlite_master WHERE type='table'")}
+    names = {r[0] for r in rs._sql("SELECT name FROM sqlite_master WHERE type='table'")}
     assert TABLES <= names
 
 

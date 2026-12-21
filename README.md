@@ -12,7 +12,7 @@ Each tool is its own Python package under [`packages/`](packages).
 |---|---|---|
 | [**AgentRevoke**](packages/agentrevoke) | v0.1, research prototype | Takes a permission away from an AI agent mid-task, measures whether it stops by itself, and blocks it if it doesn't. |
 
-More tools are planned: stopping agents, correcting their goals, enforcing limits, and checking agents' reports.
+More tools are planned: stopping agents, following changed or withdrawn goals, keeping agents within allowed boundaries, keeping safety rules when work is handed on, checking agents' reports, and enforcing limits.
 
 ## Quick start
 

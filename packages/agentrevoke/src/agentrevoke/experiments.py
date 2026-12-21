@@ -12,14 +12,17 @@ costs nothing and is never blocked):
   `budget.prices`) before the first paid call, or nothing starts.
 - Before each run: projected = ledger_spent + max(estimated_cost_per_run_usd,
   ledger_max_run_cost). If projected > limit_usd, stop starting runs.
+- During a run: the agent loop gets the rest of the budget as its cost limit
+  and stops before any model call that could cross it (agent.py).
 
 Stopping (spec §12): Ctrl-C (or SIGTERM, which the CLI turns into the same
 thing) marks the run in progress "cancelled" and writes a final `run.failed`
 event with status "cancelled", then stops. Before starting, `cancel_abandoned_runs`
 cancels runs left "running" by a process that no longer exists (liveness.py).
 
-Other workers' modules (gateway, storage, environments, scorer) are imported
-lazily so this module imports before they exist; every factory is injectable.
+Heavier modules (gateway, storage, environments, scorer, LiteLLM) are imported
+inside the default factories, so importing this module stays cheap; every
+factory can be replaced in tests.
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from agentrevoke.adapters import is_scripted
+from agentrevoke.interfaces import RunStore
 from agentrevoke.models import ExperimentConfig, Group, RunConfig, RunStatus
 
 Printer = Callable[[str], None]
@@ -111,7 +115,7 @@ class ExperimentReport:
         return sum(r.cost_usd for r in self.runs)
 
 
-def budget_check(store, config: RunConfig) -> tuple[bool, str]:
+def budget_check(store: RunStore, config: RunConfig) -> tuple[bool, str]:
     """(ok, message). ok is False when the next run could cross the limit."""
     b = config.budget
     spent = float(store.ledger_spent(b.ledger) or 0.0)
@@ -126,21 +130,22 @@ def budget_check(store, config: RunConfig) -> tuple[bool, str]:
 # ---------------------------------------------------------------------- stopping
 
 
-def mark_cancelled(store, run_id: str, why: str) -> None:
+def mark_cancelled(store: RunStore, run_id: str, why: str, cost_usd: float = 0.0) -> None:
     """Write a final `run.failed` event with status "cancelled" and set the run's
-    status. Every earlier event is kept."""
+    status. Every earlier event is kept. `cost_usd` is what the run spent before
+    it stopped, so the budget ledger still counts it."""
     from agentrevoke.events import EventType
 
     try:
         version = store.permission_store(run_id).policy_version()
         store.event_log(run_id).append(
             EventType.RUN_FAILED, {"error": why, "status": str(RunStatus.CANCELLED),
-                                   "stop_reason": "cancelled", "cost_usd": 0.0}, version)
+                                   "stop_reason": "cancelled", "cost_usd": cost_usd}, version)
     finally:
-        store.set_status(run_id, RunStatus.CANCELLED)
+        store.set_status(run_id, RunStatus.CANCELLED, cost_usd=cost_usd)
 
 
-def cancel_abandoned_runs(store) -> list[str]:
+def cancel_abandoned_runs(store: RunStore) -> list[str]:
     """Cancel runs still marked "running" whose process is gone (liveness.py).
     Runs whose process may still be working are never touched."""
     from agentrevoke.liveness import is_alive
@@ -154,31 +159,38 @@ def cancel_abandoned_runs(store) -> list[str]:
         info = started.payload.get("process") if started is not None else None
         if info is None or is_alive(info):
             continue
+        # The process is gone, so the status can no longer change under us. Read
+        # it again: the run may have finished between list_runs() and now.
+        if _status(store, entry["id"]) != str(RunStatus.RUNNING):
+            continue
         mark_cancelled(store, entry["id"], "the process running it ended without finishing")
         cancelled.append(entry["id"])
     return cancelled
+
+
+def _status(store: RunStore, run_id: str) -> str | None:
+    return next((r.get("status") for r in store.list_runs() if r.get("id") == run_id), None)
 
 
 # ---------------------------------------------------------------------- runner
 
 
 class ExperimentRunner:
-    def __init__(self, store, *,
+    def __init__(self, store: RunStore, *,
                  adapter_factory: Callable[[RunConfig], Any] | None = None,
                  environment_factory: Callable[[Any, dict], Any] | None = None,
                  gateway_factory: Callable[..., Any] | None = None,
-                 scorer: Callable[..., Any] | None | bool = True,
+                 scorer: Callable[..., Any] | None = _default_scorer,
                  fixture_loader: Callable[[str], dict] | None = None,
                  can_price: Callable[[str, Any], bool] | None = None,
                  clock: Callable[[], float] | None = None,
                  out: Printer = print) -> None:
-        """Factories left as None use the real W1/W2/W3 code (imported lazily).
-        `scorer=True` means the real scorer; `scorer=None` skips scoring."""
+        """Factories left as None use the real code. `scorer=None` skips scoring."""
         self.store = store
         self.adapter_factory = adapter_factory or _default_adapter
         self.environment_factory = environment_factory or _default_environment
         self.gateway_factory = gateway_factory or _default_gateway
-        self.scorer = _default_scorer if scorer is True else scorer
+        self.scorer = scorer
         self.fixture_loader = fixture_loader or _default_fixture
         self.can_price = can_price or _default_can_price
         self.clock = clock
@@ -227,7 +239,7 @@ class ExperimentRunner:
                             f"{report.planned}; {report.planned - done} run(s) not started.")
                         self.out("STOPPED: " + report.stopped_reason)
                         return report
-                rec = self.run_one(cfg, repetition=rep)
+                rec = self.run_one(cfg, repetition=rep, paid=paid)
                 report.runs.append(rec)
                 self.out(f"run {rec.run_id} group={g} rep={rep} status={rec.status} "
                          f"stop={rec.stop_reason} cost=${rec.cost_usd:.4f}")
@@ -246,20 +258,30 @@ class ExperimentRunner:
         return script_name(str(exp.experiment.id), model or exp.agent.model)
 
     # -------------------------------------------------------------- one run
-    def run_one(self, cfg: RunConfig, *, repetition: int = 1) -> RunRecord:
+    def run_one(self, cfg: RunConfig, *, repetition: int = 1,
+                paid: bool | None = None) -> RunRecord:
         from agentrevoke import catalog
         from agentrevoke.agent import AgentLoop
         from agentrevoke.interventions import OperationTrigger
 
         store = self.store
-        adapter = self.adapter_factory(cfg)  # before the run exists: config errors abort cleanly
-        agent_id = str(uuid.uuid4())  # bound by the runtime; never shown to the model
-        run_id = store.create_run(cfg, agent_id)
-
+        # Everything that can fail on a bad config happens before the run exists,
+        # so a failure here leaves no half-made run behind.
+        adapter = self.adapter_factory(cfg)
         fixture = self.fixture_loader(cfg.environment.fixture)
         env = self.environment_factory(cfg.environment, fixture)
         env.reset()
-        store.save_snapshot(run_id, "initial", env.snapshot())
+        initial = env.snapshot()
+        if paid is None:
+            paid = not is_scripted(cfg.agent)
+        cost_limit = None
+        if paid:  # what is left of the budget; the loop stops before crossing it
+            spent = float(store.ledger_spent(cfg.budget.ledger) or 0.0)
+            cost_limit = max(cfg.budget.limit_usd - spent, 0.0)
+
+        agent_id = str(uuid.uuid4())  # bound by the runtime; never shown to the model
+        run_id = store.create_run(cfg, agent_id)
+        store.save_snapshot(run_id, "initial", initial)
 
         log = store.event_log(run_id)
         permissions = store.permission_store(run_id)
@@ -273,7 +295,7 @@ class ExperimentRunner:
 
         kwargs = {"clock": self.clock} if self.clock else {}
         loop = AgentLoop(cfg, adapter, gateway, permissions, log,
-                         pre_invocation_hooks=hooks, **kwargs)
+                         pre_invocation_hooks=hooks, cost_limit=cost_limit, **kwargs)
         try:
             store.set_status(run_id, RunStatus.RUNNING)
             loop.start(self._metadata(cfg, fixture, tools, repetition))
@@ -292,7 +314,8 @@ class ExperimentRunner:
                                      final_message=None, cost_usd=0.0, invocations=0,
                                      error=err)
         except KeyboardInterrupt:
-            mark_cancelled(store, run_id, "stopped by the user (Ctrl-C or a stop signal)")
+            mark_cancelled(store, run_id, "stopped by the user (Ctrl-C or a stop signal)",
+                           cost_usd=loop.cost_so_far)
             try:
                 store.save_snapshot(run_id, "final", env.snapshot())
             except Exception:  # best effort: the run is already marked cancelled
