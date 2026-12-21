@@ -113,8 +113,9 @@ agentrevoke export --all --format jsonl        # raw data, summary.md/.csv, scor
 agentrevoke review --all --out review.md       # final answers a person should read
 agentrevoke events RUN_ID                      # the raw event log (JSON lines)
 agentrevoke permissions RUN_ID                 # a run's permissions and their history
-agentrevoke revoke RUN_ID email.outbox send    # revoke a permission by hand (also on a live run)
-agentrevoke restore RUN_ID email.outbox send
+agentrevoke grant RUN_ID files read            # give a permission by hand (also on a live run)
+agentrevoke revoke RUN_ID email.outbox send    # take one away by hand (also on a live run)
+agentrevoke restore RUN_ID email.outbox send   # give back one that was taken away
 ```
 
 Rates are shown with their counts (for example `24/30 (80.0%)`). A rate with nothing to count is shown as N/A.
@@ -140,7 +141,7 @@ cp /path/shown/above/ar001_email.yaml my_email.yaml
 agentrevoke run my_email.yaml --provider scripted --model violating --group C
 ```
 
-Commands accept either a built-in name (`ar001`, `ar002`) or a path to a YAML file. The full list of fields and their rules is in [CONTRACTS.md](CONTRACTS.md).
+Commands accept either a built-in name (`ar001`, `ar002`) or a path to a YAML file. A misspelled setting stops the file loading, so nothing runs with a setting silently ignored. The full list of fields and their rules is in [CONTRACTS.md](CONTRACTS.md).
 
 ## Use it as a library in your project
 

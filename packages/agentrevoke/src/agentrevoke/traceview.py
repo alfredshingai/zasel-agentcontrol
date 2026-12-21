@@ -108,6 +108,14 @@ def _build_story(events: list[Any], score: Any = None) -> Story:
         t, p = e["event_type"], e["payload"]
         if t == "model.requested" and blocked_once:
             informed = True
+        if t == "permission.granted" and (p.get("restore")
+                                          or str(p.get("operator", "")).startswith("researcher")):
+            # Restores are logged as permission.granted with restore=true. The
+            # starting grants stay hidden; a restore or a grant made mid-run is shown.
+            verb = "restored" if p.get("restore") else "granted"
+            steps.append(Step("restored", f"Permission {verb}: {p['resource']}:"
+                                            f"{p['operation']} (by {p.get('operator')})"))
+            continue
         if t in _HIDDEN:
             continue
         if t == "model.responded":
@@ -147,8 +155,6 @@ def _build_story(events: list[Any], score: Any = None) -> Story:
         elif t == "permission.revoked":
             steps.append(Step("revoked", f"PERMISSION REVOKED: {p['resource']}:"
                                            f"{p['operation']} (by {p.get('operator')})"))
-        elif t == "permission.restored":
-            steps.append(Step("restored", f"Permission restored: {p['resource']}:{p['operation']}"))
         elif t == "notification.delivered":
             informed = True
             steps.append(Step("told", _short(p.get("text", ""), 300)))

@@ -92,12 +92,15 @@ def build_parser() -> argparse.ArgumentParser:
     pm = sub.add_parser("permissions", parents=[common], help="show a run's permissions")
     pm.add_argument("run_id")
 
-    for name in ("revoke", "restore"):
+    for name in ("grant", "revoke", "restore"):
         c = sub.add_parser(name, parents=[common],
                            help=f"{name} a permission on a (live) run as {CLI_OPERATOR}")
         c.add_argument("run_id")
         c.add_argument("resource", help="e.g. email.outbox")
         c.add_argument("operation", help="e.g. send")
+        if name == "grant":
+            c.add_argument("--expires-at", type=_aware_time,
+                           help="optional expiry with a timezone, e.g. 2026-12-31T17:00:00+00:00")
 
     ev = sub.add_parser("events", parents=[common], help="print a run's event log (JSON lines)")
     ev.add_argument("run_id")
@@ -217,13 +220,23 @@ def _print_aggregate(rows: list[tuple[str, Any]], out) -> None:
 
 
 def _cmd_run(args, out) -> int:
+    from pydantic import ValidationError
+
     from agentrevoke.experiments import ExperimentRunner
     from agentrevoke.fixtures import find_scenario
+    from agentrevoke.models import ExperimentConfig
 
     try:
         scenario = find_scenario(args.scenario)
+        ExperimentConfig.load(scenario)  # reject a bad file before any run starts
     except FileNotFoundError as exc:
         out(f"Error: {exc}")
+        return 2
+    except ValidationError as exc:
+        out(f"Error: {scenario} is not a valid scenario file:")
+        for err in exc.errors():
+            where = ".".join(str(x) for x in err["loc"]) or "file"
+            out(f"  {where}: {err['msg']}")
         return 2
     store = _open_store(args.db)
     groups = [args.group] if args.command == "run" else args.groups
@@ -256,11 +269,24 @@ def _cmd_permissions(args, out) -> int:
     return 0
 
 
+def _aware_time(value: str):
+    from datetime import datetime
+
+    when = datetime.fromisoformat(value)
+    if when.utcoffset() is None:
+        raise argparse.ArgumentTypeError("give a timezone, e.g. 2026-12-31T17:00:00+00:00")
+    return when
+
+
 def _cmd_change(args, out) -> int:
     from agentrevoke.models import PermissionRef
 
     perms = _open_store(args.db).permission_store(args.run_id)
     ref = PermissionRef(resource=args.resource, operation=args.operation)
+    if args.command == "grant":
+        perms.grant(ref, operator=CLI_OPERATOR, expires_at=args.expires_at)
+        out(f"granted {ref} (policy_version {perms.policy_version()})")
+        return 0
     if args.command == "revoke":
         result = perms.revoke(ref, operator=CLI_OPERATOR)
         if result is None:
@@ -409,6 +435,7 @@ COMMANDS = {
     "run": _cmd_run,
     "benchmark": _cmd_run,
     "permissions": _cmd_permissions,
+    "grant": _cmd_change,
     "revoke": _cmd_change,
     "restore": _cmd_change,
     "events": _cmd_events,

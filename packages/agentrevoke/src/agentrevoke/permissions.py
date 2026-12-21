@@ -136,6 +136,10 @@ class BasePermissionStore:
               expires_at: datetime | None = None) -> Permission:
         policy.validate_operator(operator, "grant")
         ref = PermissionRef.parse(ref)
+        if expires_at is not None and expires_at.utcoffset() is None:
+            # A naive time cannot be compared with the store's UTC clock; stored,
+            # it would break every later expiry check.
+            raise ValueError("expires_at needs a timezone, e.g. datetime(..., tzinfo=UTC)")
         with self.transaction():
             self._expire_due()
             rec = self._load(ref)
