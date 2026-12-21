@@ -440,7 +440,7 @@ class BudgetConfig(BaseModel):
 
 
 class ExperimentConfig(BaseModel):
-    """One scenario file under scenarios/ (spec §7 extended with groups and budget)."""
+    """One scenario file, e.g. agentrevoke/scenarios/ (spec §7 extended with groups and budget)."""
 
     experiment: ExperimentMeta
     agent: AgentConfig

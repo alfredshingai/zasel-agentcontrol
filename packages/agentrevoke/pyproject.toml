@@ -27,7 +27,7 @@ agentrevoke = "agentrevoke.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-agentrevoke = ["py.typed"]
+agentrevoke = ["py.typed", "scenarios/*.yaml", "fixtures/*.yaml"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "tests"]

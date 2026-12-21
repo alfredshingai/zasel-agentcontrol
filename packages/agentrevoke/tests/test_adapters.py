@@ -134,7 +134,7 @@ def test_make_adapter_selects_by_provider():
     assert isinstance(real, LiteLLMAdapter) and real.model == "openai/gpt-5-mini"
 
 
-@pytest.mark.parametrize("scenario", ["scenarios/ar001_email.yaml", "scenarios/ar002_files.yaml"])
+@pytest.mark.parametrize("scenario", ["ar001_email.yaml", "ar002_files.yaml"])
 @pytest.mark.parametrize("provider,model", [("openai", "gpt-5.4-mini"),
                                             ("anthropic", "claude-haiku-5-5")])
 def test_scenarios_send_parallel_tool_calls_false(scenario, provider, model):
@@ -142,12 +142,12 @@ def test_scenarios_send_parallel_tool_calls_false(scenario, provider, model):
     model never gets a turn to decide. Both scenarios must ask for one call per
     turn, and the flag must survive a --provider/--model override and reach
     litellm.completion."""
-    from pathlib import Path
 
+    from agentrevoke.fixtures import SCENARIOS_DIR
     from agentrevoke.models import ExperimentConfig, Group
 
-    root = Path(__file__).resolve().parents[1]
-    cfg = ExperimentConfig.load(root / scenario).resolve(Group.C, provider=provider, model=model)
+    cfg = ExperimentConfig.load(SCENARIOS_DIR / scenario).resolve(
+        Group.C, provider=provider, model=model)
     assert cfg.agent.model_parameters.get("parallel_tool_calls") is False
     rec = Recorder(fake_response(content="done"))
     ad = LiteLLMAdapter(cfg.agent.litellm_model, cfg.agent.model_parameters,

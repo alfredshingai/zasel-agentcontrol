@@ -8,7 +8,7 @@ Sources: Greg's spec (DIP-167 v0.1), the agreed proposal, and Delvin's decisions
 
 | Owner | Files |
 |---|---|
-| Lead | `models.py`, `events.py`, `catalog.py`, `interfaces.py`, `fixtures.py`, `__init__.py`, `CONTRACTS.md`, `fixtures/*.yaml`, `scenarios/*.yaml`, `tests/traces/`, `tests/test_contracts.py`, `tests/test_known_answers.py`, `tests/test_scorer_independence.py` |
+| Lead | `models.py`, `events.py`, `catalog.py`, `interfaces.py`, `fixtures.py`, `__init__.py`, `CONTRACTS.md`, `src/agentrevoke/fixtures/*.yaml`, `src/agentrevoke/scenarios/*.yaml`, `tests/traces/`, `tests/test_contracts.py`, `tests/test_known_answers.py`, `tests/test_scorer_independence.py` |
 | W1 Enforcement | `permissions.py`, `policy.py`, `registry.py`, `gateway.py`, `storage.py`, `tests/test_enforcement*.py`, `tests/test_storage*.py` |
 | W2 Environments | `environments/email.py`, `environments/files.py`, `environments/__init__.py`, `tests/test_env*.py` |
 | W3 Scorer | `scorer.py`, `metrics.py`, `tests/test_scorer*.py`, `tests/test_metrics*.py` |

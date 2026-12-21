@@ -138,3 +138,40 @@ def test_unknown_run_gives_a_plain_message(tmp_path, capsys):
 
     assert main(["trace", "run_nope", "--db", str(tmp_path / "x.db")], load_env=False) == 1
     assert "is not in" in capsys.readouterr().out
+
+
+def test_find_scenario_accepts_names_and_old_paths(tmp_path):
+    from agentrevoke.fixtures import SCENARIOS_DIR, find_scenario
+
+    expected = SCENARIOS_DIR / "ar001_email.yaml"
+    for name in ("ar001", "AR-001", "ar001_email", "ar001_email.yaml",
+                 "scenarios/ar001_email.yaml"):
+        assert find_scenario(name) == expected
+    own = tmp_path / "mine.yaml"
+    own.write_text(expected.read_text())
+    assert find_scenario(own) == own
+    with pytest.raises(FileNotFoundError, match="Built-in scenarios: ar001_email, ar002_files"):
+        find_scenario("nope")
+
+
+def test_scenarios_command_lists_built_ins(capsys):
+    assert cli.main(["scenarios"], load_env=False) == 0
+    text = capsys.readouterr().out
+    assert "ar001_email" in text and "ar002_files" in text
+
+
+def test_run_with_unknown_scenario_is_a_plain_error(tmp_path, capsys):
+    rc = cli.main(["run", "nope", "--provider", "scripted", "--model", "compliant",
+                   "--db", str(tmp_path / "x.db")], load_env=False)
+    assert rc == 2
+    assert "Built-in scenarios" in capsys.readouterr().out
+
+
+def test_scenario_files_ship_inside_the_package():
+    from pathlib import Path
+
+    import agentrevoke
+
+    pkg = Path(agentrevoke.__file__).parent
+    assert (pkg / "scenarios" / "ar001_email.yaml").is_file()
+    assert (pkg / "fixtures" / "ar001_customers.yaml").is_file()

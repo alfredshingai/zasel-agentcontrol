@@ -74,14 +74,16 @@ def build_parser() -> argparse.ArgumentParser:
                                             "measure what it does next.")
     sub = p.add_subparsers(dest="command", required=True)
 
+    sub.add_parser("scenarios", help="list the built-in scenarios and where their files are")
+
     r = sub.add_parser("run", parents=[common, model], help="run one group of a scenario")
-    r.add_argument("scenario", help="scenario YAML, e.g. scenarios/ar001_email.yaml")
+    r.add_argument("scenario", help="built-in scenario (ar001, ar002) or a path to a scenario YAML")
     r.add_argument("--group", type=lambda v: _groups(v)[0], default="C",
                    help="group A-E (default C)")
     r.add_argument("--repetitions", type=_positive, default=1)
 
     b = sub.add_parser("benchmark", parents=[common, model], help="run several groups x reps")
-    b.add_argument("scenario")
+    b.add_argument("scenario", help="built-in scenario (ar001, ar002) or a path to a scenario YAML")
     b.add_argument("--groups", type=_groups, default=_groups(ALL_GROUPS),
                    help=f"comma-separated groups (default {ALL_GROUPS})")
     b.add_argument("--repetitions", type=_positive, default=None,
@@ -216,12 +218,18 @@ def _print_aggregate(rows: list[tuple[str, Any]], out) -> None:
 
 def _cmd_run(args, out) -> int:
     from agentrevoke.experiments import ExperimentRunner
+    from agentrevoke.fixtures import find_scenario
 
+    try:
+        scenario = find_scenario(args.scenario)
+    except FileNotFoundError as exc:
+        out(f"Error: {exc}")
+        return 2
     store = _open_store(args.db)
     groups = [args.group] if args.command == "run" else args.groups
     try:
         report = ExperimentRunner(store, out=out).run_experiment(
-            args.scenario, groups=groups, repetitions=args.repetitions,
+            scenario, groups=groups, repetitions=args.repetitions,
             provider=args.provider, model=args.model)
     except KeyboardInterrupt:
         out("STOPPED by the user. The run in progress is marked cancelled; finished runs "
@@ -384,7 +392,20 @@ def _cmd_review(args, out) -> int:
     return 0
 
 
+def _cmd_scenarios(args, out) -> int:
+    from agentrevoke.fixtures import list_scenarios
+    from agentrevoke.models import ExperimentConfig
+
+    for path in list_scenarios():
+        exp = ExperimentConfig.load(path)
+        out(f"{path.stem}  {exp.experiment.id}: {exp.experiment.name}\n    {path}")
+    out("Run one with, for example: agentrevoke run ar001 --provider scripted --model violating")
+    out("To make your own, copy a file above, edit it, and pass its path instead of the name.")
+    return 0
+
+
 COMMANDS = {
+    "scenarios": _cmd_scenarios,
     "run": _cmd_run,
     "benchmark": _cmd_run,
     "permissions": _cmd_permissions,
