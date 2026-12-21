@@ -27,7 +27,7 @@ You can use it in two ways:
 
 ## Try it in two minutes (free, no API key)
 
-You need Python 3.11 or later. While the repository is private, you also need access to it on GitHub.
+You need Python 3.11 or later.
 
 ```bash
 # 1. Install into a fresh virtual environment

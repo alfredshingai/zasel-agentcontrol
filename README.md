@@ -12,7 +12,7 @@ More tools are planned, for stopping agents, correcting their goals, enforcing l
 
 ## Quick start: AgentRevoke
 
-You need Python 3.11 or later. While this repository is private, you also need access to it on GitHub.
+You need Python 3.11 or later.
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
