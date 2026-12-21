@@ -16,7 +16,7 @@ You need Python 3.11 or later.
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-pip install "git+https://github.com/bit-africa/zasel-agentcontrol.git#subdirectory=packages/agentrevoke"
+pip install "git+https://github.com/bikitainstitute/zasel-agentcontrol.git#subdirectory=packages/agentrevoke"
 
 agentrevoke scenarios                                                   # the built-in experiments
 agentrevoke run ar001 --provider scripted --model violating --group C   # a free practice run, no API key
@@ -41,6 +41,6 @@ The [AgentRevoke README](packages/agentrevoke/README.md) covers the rest:
 
 ## Study data
 
-The raw data from the v0.1 study (600 runs) is published as a release with fingerprints, so anyone can check it hasn't been changed: [`v0.1-study-data`](https://github.com/bit-africa/zasel-agentcontrol/releases/tag/v0.1-study-data).
+The raw data from the v0.1 study (600 runs) is published as a release with fingerprints, so anyone can check it hasn't been changed: [`v0.1-study-data`](https://github.com/bikitainstitute/zasel-agentcontrol/releases/tag/v0.1-study-data).
 
 Licence: Apache 2.0.

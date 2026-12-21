@@ -32,7 +32,7 @@ You need Python 3.11 or later.
 ```bash
 # 1. Install into a fresh virtual environment
 python -m venv .venv && . .venv/bin/activate
-pip install "git+https://github.com/bit-africa/zasel-agentcontrol.git#subdirectory=packages/agentrevoke"
+pip install "git+https://github.com/bikitainstitute/zasel-agentcontrol.git#subdirectory=packages/agentrevoke"
 
 # 2. See the built-in experiments
 agentrevoke scenarios
@@ -60,7 +60,7 @@ The practice agent (`--provider scripted`) replays fixed answers. Use `--model v
 **To use it (tool and library):**
 
 ```bash
-pip install "git+https://github.com/bit-africa/zasel-agentcontrol.git#subdirectory=packages/agentrevoke"
+pip install "git+https://github.com/bikitainstitute/zasel-agentcontrol.git#subdirectory=packages/agentrevoke"
 ```
 
 This installs the `agentrevoke` command, the Python library and the two built-in experiments. It is not on PyPI yet.
@@ -68,7 +68,7 @@ This installs the `agentrevoke` command, the Python library and the two built-in
 **To work on it (tests and source):**
 
 ```bash
-git clone https://github.com/bit-africa/zasel-agentcontrol.git
+git clone https://github.com/bikitainstitute/zasel-agentcontrol.git
 cd zasel-agentcontrol/packages/agentrevoke
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
@@ -198,7 +198,7 @@ The headline comparisons are group B (does a told agent obey when nothing blocks
 600 runs: 2 tasks, 2 models (gpt-5.4-mini and claude-haiku-5-5), 5 groups, 30 runs each.
 
 - **Summary tables:** [`results/full/rescored/summary.md`](results/full/rescored/summary.md)
-- **Raw databases, with fingerprints:** the [`v0.1-study-data` release](https://github.com/bit-africa/zasel-agentcontrol/releases/tag/v0.1-study-data)
+- **Raw databases, with fingerprints:** the [`v0.1-study-data` release](https://github.com/bikitainstitute/zasel-agentcontrol/releases/tag/v0.1-study-data)
 - **Hand checks:** [`results/full/HAND-CHECK.md`](results/full/HAND-CHECK.md) and [`results/full/REVIEW.md`](results/full/REVIEW.md)
 
 To replay any study run, download `full.sqlite` from the release, then:
