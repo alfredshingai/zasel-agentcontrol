@@ -1,6 +1,10 @@
 # ZASEL AgentControl
 
-Open-source research tools for understanding and controlling what AI agents do, especially when they drift from what people intended.
+ZASEL AgentControl is an open-source AI safety research initiative developed by the Zimbabwe AI Safety Evaluation 
+Lab (ZASEL) at the Bikita Institute of Technology (BIT). 
+
+The project investigates AI agent behaviour and develops mechanisms for evaluating and enforcing human control 
+over autonomous AI systems.
 
 Each tool is its own Python package under [`packages/`](packages).
 
