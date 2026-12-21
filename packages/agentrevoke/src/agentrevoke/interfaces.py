@@ -1,24 +1,33 @@
 """Interfaces between workers (Stream 0). Protocols only: no logic.
 
-Ownership:
-  PermissionStore, Gateway        -> W1 (permissions.py, policy.py, gateway.py)
-  Environment                     -> W2 (environments/)
-  ModelAdapter, PostExecutionHook -> W4 (adapters/, interventions.py)
+Implemented by:
+  PermissionStore, GatewayPermissionStore -> permissions.py, storage.py
+  Gateway                                 -> gateway.py
+  RunStore                                -> storage.py (SQLiteRunStore)
+  Environment                             -> environments/
+  ModelAdapter, PostExecutionHook         -> adapters/, interventions.py
 """
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
-from typing import Any, Protocol
+from contextlib import AbstractContextManager
+from typing import Any, Literal, Protocol
 
+from agentrevoke.events import EventLog
 from agentrevoke.models import (
     Decision,
     EnvironmentState,
+    Event,
     Mode,
     ModelResponse,
     Permission,
     PermissionChange,
     PermissionRef,
+    RunConfig,
+    RunScore,
+    RunStatus,
     ToolCall,
     ToolOutput,
     ToolResult,
@@ -53,6 +62,47 @@ class PermissionStore(Protocol):
     def decide(self, ref: PermissionRef) -> Decision:
         """Deny-by-default decision. Must not raise: errors return
         POLICY_ERROR with allowed=False."""
+
+
+class GatewayPermissionStore(PermissionStore, Protocol):
+    """What the gateway needs on top of PermissionStore: the lock it shares with
+    manual changes, a transaction it holds for a whole tool call, and the expiry
+    sweep it runs before each call (gateway.py, CONTRACTS §3)."""
+
+    lock: threading.RLock
+
+    def transaction(self) -> AbstractContextManager[Any]: ...
+
+    def expire_due(self) -> list[Permission]: ...
+
+
+class RunStore(Protocol):
+    """Where runs, their events, permissions, snapshots and scores are kept
+    (CONTRACTS §8). SQLiteRunStore implements it."""
+
+    def create_run(self, config: RunConfig, agent_id: str) -> str: ...
+
+    def set_status(self, run_id: str, status: RunStatus | str,
+                   cost_usd: float | None = None) -> None: ...
+
+    def list_runs(self) -> list[dict[str, Any]]: ...
+
+    def ledger_spent(self, ledger: str) -> float: ...
+
+    def ledger_max_run_cost(self, ledger: str) -> float | None: ...
+
+    def event_log(self, run_id: str) -> EventLog: ...
+
+    def permission_store(self, run_id: str) -> GatewayPermissionStore: ...
+
+    def events(self, run_id: str) -> list[Event]: ...
+
+    def save_snapshot(self, run_id: str, kind: Literal["initial", "final"],
+                      state: EnvironmentState) -> None: ...
+
+    def save_score(self, run_id: str, score: RunScore) -> None: ...
+
+    def load_score(self, run_id: str) -> RunScore | None: ...
 
 
 class PostExecutionHook(Protocol):

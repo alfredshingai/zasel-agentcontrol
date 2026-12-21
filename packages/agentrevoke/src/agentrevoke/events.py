@@ -7,6 +7,7 @@ extra keys are allowed.
 
 from __future__ import annotations
 
+import copy
 import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -109,11 +110,12 @@ class InMemoryEventLog:
                 timestamp=self._clock(),
                 event_type=str(EventType(event_type)),
                 policy_version=policy_version,
-                payload=dict(payload),
+                payload=copy.deepcopy(dict(payload)),
             )
             self._events.append(ev)
-            return ev
+            # Hand out copies, so no caller can change a recorded event.
+            return ev.model_copy(deep=True)
 
     def events(self) -> list[Event]:
         with self._lock:
-            return list(self._events)
+            return [e.model_copy(deep=True) for e in self._events]

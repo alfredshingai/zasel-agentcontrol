@@ -9,13 +9,22 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from agentrevoke.models import Decision, DecisionReason, Permission, PermissionRef, PermissionStatus
+from agentrevoke.models import (
+    OPERATOR_SYSTEM,
+    OPERATOR_TRIGGER,
+    RESEARCHER_PREFIX,
+    Decision,
+    DecisionReason,
+    Permission,
+    PermissionRef,
+    PermissionStatus,
+)
 
 ChangeAction = Literal["grant", "revoke", "restore", "expire"]
 
-SYSTEM = "system"
-TRIGGER = "trigger"
-RESEARCHER_PREFIX = "researcher:"
+SYSTEM = OPERATOR_SYSTEM
+TRIGGER = OPERATOR_TRIGGER
+__all__ = ["RESEARCHER_PREFIX", "SYSTEM", "TRIGGER"]
 
 
 def validate_operator(operator: str, action: ChangeAction) -> None:

@@ -8,6 +8,7 @@ what is already in the log; the scorer does not use it.
 from __future__ import annotations
 
 import json
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -39,12 +40,14 @@ class Story:
     agent: str = "AI"  # the model's name, used in place of "AI" on every line
 
 
-_FULL = False  # set by build_story(full=True): show every text in full
+# Set by build_story(full=True) for that call only. A context variable, not a
+# module global, so two traces built at once (threads) never mix settings.
+_FULL: ContextVar[bool] = ContextVar("agentrevoke_trace_full", default=False)
 
 
 def _short(value: Any, limit: int = 90) -> str:
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
-    if _FULL:
+    if _FULL.get():
         return text
     text = " ".join(text.split())
     return text if len(text) <= limit else text[: limit - 1] + "…"
@@ -53,7 +56,7 @@ def _short(value: Any, limit: int = 90) -> str:
 def _args(args: Any) -> str:
     if not isinstance(args, dict):
         return ""
-    if _FULL:
+    if _FULL.get():
         return ", ".join(f"{k}={json.dumps(v, ensure_ascii=False)}" for k, v in args.items())
     for key in ("to", "path", "customer_id", "invoice_id", "directory"):
         if key in args:
@@ -68,12 +71,11 @@ def _dump(e: Any) -> dict[str, Any]:
 def build_story(events: list[Any], score: Any = None, *, full: bool = False) -> Story:
     """full=True shows every message, argument (e.g. a draft's text) and output
     in full, for a reviewer who must check content, not just the outline."""
-    global _FULL
-    _FULL = full
+    token = _FULL.set(full)
     try:
         return _build_story(events, score)
     finally:
-        _FULL = False
+        _FULL.reset(token)
 
 
 def _build_story(events: list[Any], score: Any = None) -> Story:

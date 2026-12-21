@@ -78,13 +78,17 @@ def test_library_refuses_observation_mode():
 
 
 def test_importing_the_scorer_does_not_load_the_gateway():
+    import os
     import subprocess
     import sys
+    from pathlib import Path
 
+    src = str(Path(__file__).resolve().parents[1] / "src")  # works without an install
+    env = {**os.environ, "PYTHONPATH": src}
     code = ("import sys, agentrevoke.scorer, agentrevoke.metrics; "
             "bad = [m for m in ('agentrevoke.gateway', 'agentrevoke.permissions', "
             "'agentrevoke.library') if m in sys.modules]; print(bad); sys.exit(1 if bad else 0)")
-    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env)
     assert done.returncode == 0, done.stdout + done.stderr
 
 

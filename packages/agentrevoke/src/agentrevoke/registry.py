@@ -44,6 +44,3 @@ class ToolRegistry:
 
     def specs(self) -> list[ToolSpec]:
         return list(self._specs.values())
-
-    def names(self) -> list[str]:
-        return list(self._specs)

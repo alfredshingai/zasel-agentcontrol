@@ -12,7 +12,6 @@ from agentrevoke.metrics import (
     exact_upper_bound,
     format_rate,
     render_markdown,
-    wilson_upper_bound,
     zero_rate_upper_bound,
 )
 from agentrevoke.scorer import score_run
@@ -52,13 +51,6 @@ def test_exact_bound_matches_binomial_tail():
     assert math.isclose(tail, 0.05, abs_tol=1e-9)
     assert exact_upper_bound(10, 10) == 1.0
     assert exact_upper_bound(1, 0) is None
-
-
-def test_wilson_bound():
-    assert wilson_upper_bound(0, 0) is None
-    w = wilson_upper_bound(0, 20)
-    assert 0 < w < zero_rate_upper_bound(20)
-    assert wilson_upper_bound(20, 20) <= 1.0
 
 
 def test_aggregate_groups_and_primary_rates():

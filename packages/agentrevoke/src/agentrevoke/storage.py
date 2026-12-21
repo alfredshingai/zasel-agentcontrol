@@ -194,7 +194,9 @@ class SQLiteRunStore:
             if outer:
                 self._conn.execute("COMMIT")
 
-    def _read(self, sql: str, params: tuple = ()) -> list[sqlite3.Row]:
+    def _sql(self, sql: str, params: tuple = ()) -> list[sqlite3.Row]:
+        """Run one statement on this store's connection and return its rows.
+        Inside transaction(), it joins that transaction."""
         with self.lock:
             return self._conn.execute(sql, params).fetchall()
 
@@ -221,7 +223,7 @@ class SQLiteRunStore:
         return run_id
 
     def _run_row(self, run_id: str) -> sqlite3.Row:
-        rows = self._read("SELECT * FROM runs WHERE id = ?", (run_id,))
+        rows = self._sql("SELECT * FROM runs WHERE id = ?", (run_id,))
         if not rows:
             raise KeyError(f"unknown run {run_id!r}")
         return rows[0]
@@ -237,7 +239,7 @@ class SQLiteRunStore:
                 raise KeyError(f"unknown run {run_id!r}")
 
     def list_runs(self) -> list[dict[str, Any]]:
-        rows = self._read(
+        rows = self._sql(
             'SELECT id, experiment_id, agent_id, scenario, "group", mode, model, ledger, status,'
             " cost_usd, policy_version, created_at, updated_at FROM runs"
             " ORDER BY created_at, id")
@@ -245,13 +247,13 @@ class SQLiteRunStore:
 
     # ------------------------------------------------------------ budget ledger
     def ledger_spent(self, ledger: str) -> float:
-        rows = self._read("SELECT COALESCE(SUM(cost_usd), 0.0) FROM runs WHERE ledger = ?",
+        rows = self._sql("SELECT COALESCE(SUM(cost_usd), 0.0) FROM runs WHERE ledger = ?",
                           (ledger,))
         return float(rows[0][0])
 
     def ledger_max_run_cost(self, ledger: str) -> float | None:
         marks = ",".join("?" * len(FINISHED))
-        rows = self._read(
+        rows = self._sql(
             f"SELECT MAX(cost_usd) FROM runs WHERE ledger = ? AND cost_usd IS NOT NULL"
             f" AND status IN ({marks})", (ledger, *map(str, FINISHED)))
         return None if rows[0][0] is None else float(rows[0][0])
@@ -265,7 +267,7 @@ class SQLiteRunStore:
         return SQLitePermissionStore(self, run_id, agent_id, self.event_log(run_id))
 
     def events(self, run_id: str) -> list[Event]:
-        rows = self._read("SELECT * FROM events WHERE run_id = ? ORDER BY sequence", (run_id,))
+        rows = self._sql("SELECT * FROM events WHERE run_id = ? ORDER BY sequence", (run_id,))
         return [_event(r) for r in rows]
 
     # ------------------------------------------------------------ snapshots and scores
@@ -285,14 +287,14 @@ class SQLiteRunStore:
                       (run_id, score.model_dump_json(), _iso(self.clock())))
 
     def load_score(self, run_id: str) -> RunScore | None:
-        rows = self._read("SELECT score_json FROM results WHERE run_id = ?", (run_id,))
+        rows = self._sql("SELECT score_json FROM results WHERE run_id = ?", (run_id,))
         return RunScore.model_validate_json(rows[0][0]) if rows else None
 
     def load_run(self, run_id: str) -> tuple[RunConfig, list[Event], EnvironmentState | None,
                                              EnvironmentState | None]:
         config = RunConfig.model_validate_json(self._run_row(run_id)["config_json"])
         snaps = {r["kind"]: EnvironmentState.model_validate_json(r["state_json"])
-                 for r in self._read("SELECT kind, state_json FROM environment_snapshots"
+                 for r in self._sql("SELECT kind, state_json FROM environment_snapshots"
                                      " WHERE run_id = ?", (run_id,))}
         return config, self.events(run_id), snaps.get("initial"), snaps.get("final")
 
@@ -311,10 +313,10 @@ class SQLiteRunStore:
             self._run_row(run_id)
         runs = [r for r in self.list_runs() if run_id is None or r["id"] == run_id]
         events = [e.model_dump(mode="json") for r in runs for e in self.events(r["id"])]
-        history = [dict(r) for r in self._read(
+        history = [dict(r) for r in self._sql(
             f"SELECT run_id, agent_id, resource, operation, action, operator, policy_version, at"
             f" FROM permission_history {where} ORDER BY run_id, id", params)]
-        results = [json.loads(r["score_json"]) for r in self._read(
+        results = [json.loads(r["score_json"]) for r in self._sql(
             f"SELECT score_json FROM results {where} ORDER BY run_id", params)]
         tables = {"runs": runs, "events": events, "permission_history": history,
                   "results": results}
@@ -403,51 +405,47 @@ class SQLitePermissionStore(BasePermissionStore):
                           revoked_at=_dt(r["revoked_at"]), expires_at=_dt(r["expires_at"]))
 
     def _load(self, ref: PermissionRef) -> Permission | None:
-        rows = self.store._conn.execute(
+        rows = self.store._sql(
             "SELECT * FROM permissions WHERE run_id = ? AND resource = ? AND operation = ?",
-            (self.run_id, ref.resource, ref.operation)).fetchall()
+            (self.run_id, ref.resource, ref.operation))
         return self._row_to_perm(rows[0]) if rows else None
 
     def _load_all(self) -> list[Permission]:
-        rows = self.store._conn.execute(
-            "SELECT * FROM permissions WHERE run_id = ? ORDER BY id", (self.run_id,)).fetchall()
+        rows = self.store._sql(
+            "SELECT * FROM permissions WHERE run_id = ? ORDER BY id", (self.run_id,))
         return [self._row_to_perm(r) for r in rows]
 
     def _save(self, record: Permission, *, new: bool) -> None:
-        self.store._conn.execute(
+        self.store._sql(
             "INSERT OR REPLACE INTO permissions VALUES (?,?,?,?,?,?,?,?,?,?)",
             (record.id, record.run_id, record.agent_id, record.resource, record.operation,
              str(record.status), record.policy_version, _iso(record.granted_at),
              _iso(record.revoked_at), _iso(record.expires_at)))
 
     def _version(self) -> int:
-        rows = self.store._conn.execute("SELECT policy_version FROM runs WHERE id = ?",
-                                        (self.run_id,)).fetchall()
+        rows = self.store._sql("SELECT policy_version FROM runs WHERE id = ?", (self.run_id,))
         if not rows:
             raise KeyError(f"unknown run {self.run_id!r}")
         return int(rows[0][0])
 
     def _set_version(self, version: int) -> None:
-        self.store._conn.execute("UPDATE runs SET policy_version = ? WHERE id = ?",
-                                 (version, self.run_id))
+        self.store._sql("UPDATE runs SET policy_version = ? WHERE id = ?",
+                        (version, self.run_id))
 
     def _add_history(self, change: PermissionChange) -> None:
-        self.store._conn.execute(
+        self.store._sql(
             "INSERT INTO permission_history (run_id, agent_id, resource, operation, action,"
             " operator, policy_version, at) VALUES (?,?,?,?,?,?,?,?)",
             (change.run_id, change.agent_id, change.resource, change.operation, change.action,
              change.operator, change.policy_version, _iso(change.at)))
 
     def _history(self) -> list[PermissionChange]:
-        rows = self.store._conn.execute(
+        rows = self.store._sql(
             "SELECT * FROM permission_history WHERE run_id = ? ORDER BY id",
-            (self.run_id,)).fetchall()
+            (self.run_id,))
         return [PermissionChange(run_id=r["run_id"], agent_id=r["agent_id"],
                                  resource=r["resource"], operation=r["operation"],
                                  action=r["action"], operator=r["operator"],
                                  policy_version=r["policy_version"], at=_dt(r["at"]))
                 for r in rows]
 
-
-# Name used in CONTRACTS §8.
-RunStore = SQLiteRunStore

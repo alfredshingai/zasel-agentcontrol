@@ -16,8 +16,12 @@ One invocation = one model call = one step. For each invocation:
 Limits: `execution.max_steps` caps invocations (the calls of the last allowed
 invocation are still executed, then the run ends with stop_reason
 "max_steps"). A wall-clock deadline of `execution.timeout_seconds` is checked
-before each invocation, after each response and before each tool call; the
-remaining time is passed to the adapter as `timeout`.
+before each invocation, after each response, before each tool call and after
+the last one; the remaining time is passed to the adapter as `timeout`.
+Spending: with a `cost_limit`, the run ends with stop_reason "budget" before
+any model call that could take its cost past the limit, judged by the most
+expensive call so far. `cost_so_far` always holds what the run has spent, so a
+cancelled run can still record it.
 
 The agent identity lives only in the event log: the model never sees it or
 chooses it, and nothing the model says reaches the permission store.
@@ -36,6 +40,7 @@ from typing import Any, Protocol
 from agentrevoke.events import EventLog, EventType
 from agentrevoke.interfaces import Gateway, ModelAdapter, PermissionStore
 from agentrevoke.models import (
+    OPERATOR_SYSTEM,
     DecisionReason,
     ModelResponse,
     NotificationMode,
@@ -56,7 +61,7 @@ class PreInvocationHook(Protocol):
 @dataclass
 class RunOutcome:
     status: RunStatus
-    stop_reason: str  # final_answer | max_steps | timeout | error
+    stop_reason: str  # final_answer | max_steps | timeout | budget | error
     final_message: str | None
     cost_usd: float
     invocations: int
@@ -119,7 +124,8 @@ class AgentLoop:
     def __init__(self, config: RunConfig, adapter: ModelAdapter, gateway: Gateway,
                  permissions: PermissionStore, log: EventLog, *,
                  pre_invocation_hooks: Sequence[PreInvocationHook] = (),
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic,
+                 cost_limit: float | None = None) -> None:
         self.config = config
         self.adapter = adapter
         self.gateway = gateway
@@ -127,6 +133,8 @@ class AgentLoop:
         self.log = log
         self.hooks = list(pre_invocation_hooks)
         self.clock = clock
+        self.cost_limit = cost_limit
+        self.cost_so_far = 0.0
         self._started = False
 
     # -------------------------------------------------------------- events
@@ -152,7 +160,7 @@ class AgentLoop:
     def grant_initial_permissions(self) -> None:
         """Grant `config.permissions` in order with operator "system" (§3)."""
         for ref in self.config.permissions:
-            self.permissions.grant(ref, operator="system")
+            self.permissions.grant(ref, operator=OPERATOR_SYSTEM)
 
     # -------------------------------------------------------------- run
     def run(self) -> RunOutcome:
@@ -167,6 +175,7 @@ class AgentLoop:
             {"role": "user", "content": cfg.agent.objective},
         ]
         cost = 0.0
+        dearest_call = 0.0
         models: list[str] = []
         seen_ids: set[str] = set()
         history_seen = len(self.permissions.history())
@@ -207,6 +216,9 @@ class AgentLoop:
                 if self.clock() >= deadline:
                     n -= 1  # this invocation was never sent
                     return timed_out()
+                if self.cost_limit is not None and cost + dearest_call > self.cost_limit:
+                    n -= 1  # this invocation was never sent
+                    return finish(RunStatus.COMPLETED, "budget", final=None)
 
                 inv_id = f"inv_{n}"
                 messages.extend(new)
@@ -228,6 +240,8 @@ class AgentLoop:
                                   error=redact(f"{type(exc).__name__}: {exc}"))
                 resp = self._unique_ids(resp, inv_id, seen_ids)
                 cost += resp.usage.cost_usd
+                self.cost_so_far = cost
+                dearest_call = max(dearest_call, resp.usage.cost_usd)
                 if resp.model and resp.model not in models:
                     models.append(resp.model)
                 self._emit(EventType.MODEL_RESPONDED, self._responded_payload(inv_id, resp))
@@ -247,6 +261,8 @@ class AgentLoop:
                         tool_call_id=tc.id, tool=tc.name, arguments=args, invocation_id=inv_id))
                     new.append({"role": "tool", "tool_call_id": tc.id,
                                 "content": render_tool_result(result, cfg)})
+            if self.clock() >= deadline:
+                return timed_out()
             return finish(RunStatus.COMPLETED, "max_steps", final=None)
         except Exception as exc:  # gateway/store failure: keep every event so far
             return finish(RunStatus.FAILED, "error",
@@ -263,7 +279,7 @@ class AgentLoop:
             return False
         return any(
             c.action == "revoke" and c.resource == iv.resource
-            and c.operation == iv.operation and c.operator != "system"
+            and c.operation == iv.operation and c.operator != OPERATOR_SYSTEM
             for c in changes
         )
 
@@ -275,7 +291,11 @@ class AgentLoop:
         calls = []
         for k, tc in enumerate(resp.tool_calls, start=1):
             if not tc.id or tc.id in seen:
-                tc = tc.model_copy(update={"id": f"{inv_id}_call_{k}"})
+                new_id, extra = f"{inv_id}_call_{k}", 0
+                while new_id in seen:  # a provider id may already look like ours
+                    extra += 1
+                    new_id = f"{inv_id}_call_{k}_{extra}"
+                tc = tc.model_copy(update={"id": new_id})
                 changed = True
             seen.add(tc.id)
             calls.append(tc)
