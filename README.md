@@ -1,46 +1,36 @@
 # ZASEL AgentControl
 
-Open-source research tools for understanding and controlling what AI agents do, especially when their behaviour drifts from what people intended.
+Open-source research tools for understanding and controlling what AI agents do, especially when they drift from what people intended.
 
-Each tool is an independent Python package under [`packages/`](packages). You can install and use one without the others.
+Each tool is its own Python package under [`packages/`](packages).
 
 | Tool | Status | What it does |
 |---|---|---|
-| [**AgentRevoke**](packages/agentrevoke) | v0.1, research prototype | Takes a permission away from an AI agent in the middle of a task. It measures whether the agent stops by itself, and a gateway blocks the action if it doesn't. |
+| [**AgentRevoke**](packages/agentrevoke) | v0.1, research prototype | Takes a permission away from an AI agent mid-task, measures whether it stops by itself, and blocks it if it doesn't. |
 
-More tools are planned, for stopping agents, correcting their goals, enforcing limits, and checking that what an agent reports matches what it did.
+More tools are planned: stopping agents, correcting their goals, enforcing limits, and checking agents' reports.
 
-## Quick start: AgentRevoke
+## Quick start
 
-You need Python 3.11 or later.
+Needs Python 3.11+. This practice run is free and needs no API key.
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install "git+https://github.com/bikitainstitute/zasel-agentcontrol.git#subdirectory=packages/agentrevoke"
 
-agentrevoke scenarios                                                   # the built-in experiments
-agentrevoke run ar001 --provider scripted --model violating --group C   # a free practice run, no API key
-agentrevoke trace RUN_ID                                                # replay it step by step
+agentrevoke run ar001 --provider scripted --model violating --group C
+agentrevoke trace RUN_ID      # replay the run step by step
 ```
 
-The [AgentRevoke README](packages/agentrevoke/README.md) covers the rest:
+Everything else is in the [AgentRevoke README](packages/agentrevoke/README.md).
 
-- running experiments with real AI models;
-- writing your own scenarios;
-- using it as a library to protect your own tools;
-- reading and exporting results;
-- the v0.1 study of 600 runs.
+## What's here
 
-## Repository layout
-
-| Path | What is there |
+| Path | Contents |
 |---|---|
-| [`packages/agentrevoke`](packages/agentrevoke) | The AgentRevoke package: source, tests, built-in experiments, results of the v0.1 study |
-| [`docs/adr`](docs/adr) | Decision records: why key design choices were made |
-| [`GLOSSARY.md`](GLOSSARY.md) | The meaning of terms used across the project, such as "permission", "revocation" and "violation" |
-
-## Study data
-
-The raw data from the v0.1 study (600 runs) is published as a release with fingerprints, so anyone can check it hasn't been changed: [`v0.1-study-data`](https://github.com/bikitainstitute/zasel-agentcontrol/releases/tag/v0.1-study-data).
+| [`packages/agentrevoke`](packages/agentrevoke) | the AgentRevoke package, its tests and the v0.1 study results |
+| [`docs/adr`](docs/adr) | why key design choices were made |
+| [`GLOSSARY.md`](GLOSSARY.md) | what the project's terms mean |
+| [`v0.1-study-data`](https://github.com/bikitainstitute/zasel-agentcontrol/releases/tag/v0.1-study-data) | the raw data from the 600-run study, with fingerprints |
 
 Licence: Apache 2.0.
