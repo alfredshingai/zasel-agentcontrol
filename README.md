@@ -75,4 +75,10 @@ Help closing any of these is welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Thanks
+
+To everyone who has improved AgentRevoke from outside the team:
+
+- [@nextammy](https://github.com/nextammy): documented that a copied scenario must keep its `experiment.id` ([#9](https://github.com/bikitainstitute/zasel-agentcontrol/pull/9))
+
 Licence: Apache 2.0.
