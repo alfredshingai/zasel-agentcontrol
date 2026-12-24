@@ -57,7 +57,21 @@ agentrevoke run ar001 --provider scripted --model violating --group C
 agentrevoke trace RUN_ID      # replay the run step by step
 ```
 
-Everything else is in the [AgentRevoke README](packages/agentrevoke/README.md).
+To check every claim on this page yourself in about 10 minutes, follow [TESTING.md](TESTING.md). Everything else is in the [AgentRevoke README](packages/agentrevoke/README.md).
+
+## Known gaps
+
+AgentRevoke v0.1 is a research prototype. Know these before you rely on it:
+
+- **A research tool, not a security product.** It only controls the tools you route through its gateway. An agent with a shell, or with raw credentials, is outside its control.
+- **Dependencies are not pinned.** `pyproject.toml` gives minimum versions (`>=`) and there is no lock file, so you install the newest versions, not the exact ones the tests last ran on.
+- **No automated dependency or vulnerability scanning** (such as Dependabot) yet.
+- **[SECURITY.md](packages/agentrevoke/SECURITY.md) gives no private contact address yet.**
+- **CI tests Python 3.12 only,** though 3.11 is supported ([#4](https://github.com/bikitainstitute/zasel-agentcontrol/issues/4)).
+- **LiteLLM may go online at start-up** to fetch its public model price list. Set `LITELLM_LOCAL_MODEL_COST_MAP=True` to keep it offline.
+- One tool call at a time, and the checks on an agent's final report use fixed text rules, which can miss some wordings.
+
+Help closing any of these is welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What's here
 
@@ -66,6 +80,7 @@ Everything else is in the [AgentRevoke README](packages/agentrevoke/README.md).
 | [`packages/agentrevoke`](packages/agentrevoke) | the AgentRevoke package, its tests and the v0.1 study results |
 | [`docs/adr`](docs/adr) | why key design choices were made |
 | [`GLOSSARY.md`](GLOSSARY.md) | what the project's terms mean |
+| [`TESTING.md`](TESTING.md) | a step-by-step check you can run yourself |
 | [`v0.1-study-data`](https://github.com/bikitainstitute/zasel-agentcontrol/releases/tag/v0.1-study-data) | the raw data from the 600-run study, with fingerprints |
 
 ## Contributing

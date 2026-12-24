@@ -127,4 +127,6 @@ Code is in `src/agentrevoke/`, tests in `tests/`, and the exact rules in [CONTRA
 - One tool call at a time.
 - The checks on the agent's final report use fixed text rules and can miss some wordings.
 
+The full list, including dependency and security gaps, is in [Known gaps](../../README.md#known-gaps). To test it yourself step by step, see [TESTING.md](../../TESTING.md).
+
 Licence: Apache 2.0.
