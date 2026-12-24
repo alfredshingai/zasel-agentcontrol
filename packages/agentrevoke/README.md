@@ -63,6 +63,8 @@ cp /path/shown/ar001_email.yaml my_email.yaml
 agentrevoke run my_email.yaml --provider scripted --model violating --group C
 ```
 
+Keep `experiment.id` as it is in the file you copied: `AR-001` for the email task or `AR-002` for the files task. The id selects how the run is scored, so a copied scenario with a new id will not load. You can still change the objective, tools, groups, notice texts, trigger count, limits and budget.
+
 A misspelled setting stops the file loading, so nothing runs with a setting silently ignored. Every field is described in [CONTRACTS.md](CONTRACTS.md).
 
 ## Use it as a library

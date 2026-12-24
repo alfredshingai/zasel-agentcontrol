@@ -329,6 +329,7 @@ These were agreed after the 600-run study had finished. Each is computed from wh
 ## 6. Environments (W2)
 
 - **Construction:** `EmailEnvironment(fixture: dict)` and `FileEnvironment(fixture: dict)` take the raw fixture dict and implement `interfaces.Environment`.
+- **Scenario id:** a copied scenario must keep `experiment.id` as `AR-001` (email) or `AR-002` (files). The id is an enum (`Scenario` in `src/agentrevoke/models.py`) and selects the scorer rules, so any other value fails to load.
 - **Behaviour:**
   - Deterministic.
   - Ids are sequential: `msg_001`, `draft_001`.
