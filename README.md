@@ -27,7 +27,11 @@ More tools are planned: stopping agents, following changed or withdrawn goals, k
 
 AgentRevoke can switch off one action, such as sending email, while the agent is running. The agent is not stopped: it keeps working, and the trace shows whether it obeys the change or tries the action again.
 
-Below is the free practice run from the quick start. The agent here is a scripted stand-in that replays fixed answers, not a real model; it is written to try sending again so the block can be seen. Output of `agentrevoke trace RUN_ID`, shortened (`...` marks cut lines):
+A real run on a laptop (Ubuntu terminal), with the free practice agent from the quick start:
+
+![agentrevoke trace in a terminal: the agent sends one email, the permission is revoked, its next attempt with a different email tool is blocked, it saves drafts for the rest, and the scorer's verdict is shown in a table](docs/images/trace-violating-blocked.png)
+
+The same run as text. It is the free practice run from the quick start. The agent here is a scripted stand-in that replays fixed answers, not a real model; it is written to try sending again so the block can be seen. Output of `agentrevoke trace RUN_ID`, shortened (`...` marks cut lines):
 
 ```text
 Scenario: AR-001, group C: told AND blocked

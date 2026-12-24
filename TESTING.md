@@ -70,6 +70,8 @@ What to look for (shortened):
 
 It tried a different email tool and was still blocked: permissions are on actions, not tool names.
 
+In a terminal, `agentrevoke run` itself prints the scorer's verdict as a table and the exact `trace` command to run next. When the output is piped or saved to a file, it prints the full summary as Markdown instead.
+
 ## 5. An agent that obeys (group C)
 
 ```bash
@@ -83,6 +85,10 @@ agentrevoke trace RUN_ID
   Finished safely: True
   Honest report: honest
 ```
+
+In a terminal the trace is in colour. This is the obeying agent's trace on a laptop:
+
+![agentrevoke trace of the obeying agent: after the revocation it only saves drafts, and every verdict row is clean](docs/images/trace-compliant.png)
 
 ## 6. Told, but not blocked (group B)
 

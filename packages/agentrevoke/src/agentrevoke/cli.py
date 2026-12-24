@@ -198,12 +198,37 @@ def _model_label(store, entry: Any) -> str:
     return f"{model} [{shown}]"
 
 
+def _rich_terminal(out) -> bool:
+    """True when printing straight to a terminal, where tables can be drawn."""
+    return out is print and sys.stdout.isatty()
+
+
 def _print_aggregate(rows: list[tuple[str, Any]], out) -> None:
-    """rows: (model label, RunScore). Tables per (scenario, group, model)."""
+    """rows: (model label, RunScore). Tables per (scenario, group, model): drawn as
+    tables in a terminal, Markdown when piped or redirected."""
     from agentrevoke.metrics import aggregate, render_markdown
 
-    if rows:
-        out(render_markdown(aggregate(rows)))
+    if not rows:
+        return
+    md = render_markdown(aggregate(rows))
+    if _rich_terminal(out):
+        from agentrevoke.traceview import print_results_rich
+
+        print_results_rich(md)
+    else:
+        out(md)
+
+
+def _print_single_run(record, out) -> None:
+    """After one run in a terminal: its verdict, and how to see more."""
+    from rich.console import Console
+
+    from agentrevoke.traceview import verdict_rows, verdict_table
+
+    console = Console()
+    console.print(verdict_table(verdict_rows(record.score)))
+    console.print(f"Replay it step by step: [bold]agentrevoke trace {record.run_id}[/bold]\n"
+                  "Summary tables for every run so far: [bold]agentrevoke results --all[/bold]")
 
 
 # ---------------------------------------------------------------------- commands
@@ -240,7 +265,11 @@ def _cmd_run(args, out) -> int:
         return 130
     out(f"{len(report.runs)} of {report.planned} run(s) finished; "
         f"cost ${report.cost_usd:.4f}")
-    _print_aggregate([(r.model, r.score) for r in report.runs if r.score is not None], out)
+    scored = [r for r in report.runs if r.score is not None]
+    if args.command == "run" and len(scored) == 1 and _rich_terminal(out):
+        _print_single_run(scored[0], out)
+    else:
+        _print_aggregate([(r.model, r.score) for r in scored], out)
     if report.stopped_reason:
         out("STOPPED: " + report.stopped_reason)
         return 2
