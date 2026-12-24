@@ -54,7 +54,6 @@ AgentRevoke v0.1 is a research prototype. Know these before you rely on it:
 - **A research tool, not a security product.** It only controls the tools you route through its gateway. An agent with a shell, or with raw credentials, is outside its control.
 - **Dependencies are not pinned.** `pyproject.toml` gives minimum versions (`>=`) and there is no lock file, so you install the newest versions, not the exact ones the tests last ran on.
 - **No automated dependency or vulnerability scanning** (such as Dependabot) yet.
-- **[SECURITY.md](packages/agentrevoke/SECURITY.md) gives no private contact address yet.**
 - **CI tests Python 3.12 only,** though 3.11 is supported ([#4](https://github.com/bikitainstitute/zasel-agentcontrol/issues/4)).
 - **LiteLLM may go online at start-up** to fetch its public model price list. Set `LITELLM_LOCAL_MODEL_COST_MAP=True` to keep it offline.
 - One tool call at a time, and the checks on an agent's final report use fixed text rules, which can miss some wordings.
