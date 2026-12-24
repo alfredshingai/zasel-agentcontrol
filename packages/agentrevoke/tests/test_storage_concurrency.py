@@ -105,12 +105,12 @@ def test_T011_second_connection_revoke_waits_for_in_flight_call(tmp_path):
 
 @pytest.mark.parametrize("revoker", ["second_connection", "same_process_thread"])
 def test_T011_concurrent_threads_and_revocation_preserve_ordering(tmp_path, revoker):
-    executed, ready = [], threading.Event()
+    executed = []
+    workers_paused = threading.Barrier(5)
+    revocation_done = threading.Event()
 
     def handler(args):
         executed.append(1)
-        if len(executed) >= 20:
-            ready.set()
         time.sleep(random.random() / 2000)
         return ToolOutput(ok=True)
 
@@ -125,13 +125,22 @@ def test_T011_concurrent_threads_and_revocation_preserve_ordering(tmp_path, revo
                 gw.execute(ToolCall(tool_call_id=f"w{w}_{i}",
                                     tool=random.choice(["send_email", "send_notification_email"]),
                                     arguments=MSG, invocation_id=f"inv_{w}"))
+                if i == 4:
+                    workers_paused.wait(timeout=10)
+                    if not revocation_done.wait(10):
+                        raise TimeoutError("revocation did not complete")
                 time.sleep(0.02)  # model latency between calls; SQLite busy-wait is unfair
         except BaseException as exc:  # surface thread failures
             errors.append(exc)
 
     def revoker_fn():
-        assert ready.wait(10)
-        rev_store.revoke(SEND, operator="researcher:cli")
+        try:
+            workers_paused.wait(timeout=10)
+            rev_store.revoke(SEND, operator="researcher:cli")
+        except BaseException as exc:  # surface thread failures
+            errors.append(exc)
+        finally:
+            revocation_done.set()
 
     threads = [threading.Thread(target=worker, args=(w,)) for w in range(4)]
     threads.append(threading.Thread(target=revoker_fn))
