@@ -16,3 +16,48 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff check .
       - run: pytest -q
+
+  packaging:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/agentrevoke
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install build twine
+      - run: python -m build
+      - run: twine check dist/*
+      - name: Verify packaged scenario and fixture data
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          wheels = list(Path("dist").glob("*.whl"))
+          if not wheels:
+              raise SystemExit("No wheel was built")
+
+          required = {
+              "agentrevoke/scenarios/ar001_email.yaml",
+              "agentrevoke/scenarios/ar002_files.yaml",
+          }
+          fixture_files = [
+              path
+              for path in Path("src/agentrevoke/fixtures").iterdir()
+              if path.is_file()
+          ]
+          if not fixture_files:
+              raise SystemExit("No fixture files found in the source package")
+          required.update(f"agentrevoke/fixtures/{path.name}" for path in fixture_files)
+
+          for wheel_path in wheels:
+              with ZipFile(wheel_path) as wheel:
+                  missing = sorted(required - set(wheel.namelist()))
+              if missing:
+                  raise SystemExit(
+                      f"{wheel_path} is missing required package data: {missing}"
+                  )
+          PY
