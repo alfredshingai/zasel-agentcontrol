@@ -12,8 +12,8 @@ Part of ZASEL AgentControl. Status: v0.1, research prototype. Use it as a **rese
 Needs Python 3.11+.
 
 ```bash
-python -m venv .venv && . .venv/bin/activate
-pip install "git+https://github.com/bikitainstitute/zasel-agentcontrol.git#subdirectory=packages/agentrevoke"
+python3 -m venv .venv && . .venv/bin/activate && \
+  pip install "git+https://github.com/bikitainstitute/zasel-agentcontrol.git#subdirectory=packages/agentrevoke"
 
 agentrevoke scenarios                                                   # list the built-in experiments
 agentrevoke run ar001 --provider scripted --model violating --group C   # a practice run
@@ -116,7 +116,7 @@ Permissions are on actions, not tool names: removing `email.outbox:send` blocks 
 ```bash
 git clone https://github.com/bikitainstitute/zasel-agentcontrol.git
 cd zasel-agentcontrol/packages/agentrevoke
-python -m venv .venv && . .venv/bin/activate
+python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 pytest -q && ruff check .
 ```

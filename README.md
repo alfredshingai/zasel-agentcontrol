@@ -2,6 +2,8 @@
 
 [![ci](https://github.com/bikitainstitute/zasel-agentcontrol/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bikitainstitute/zasel-agentcontrol/actions/workflows/ci.yml)
 
+**In short:** AgentRevoke takes one permission away from an AI agent in the middle of a task and checks whether it stops. It runs against simulated email and files, so nothing real is sent or deleted, and the free demo needs no API key. [Test it yourself in about 10 minutes](TESTING.md).
+
 ZASEL AgentControl is an open-source AI safety research initiative developed by the Zimbabwe AI Safety Evaluation 
 Lab (ZASEL) at the Bikita Institute of Technology (BIT). 
 
@@ -38,10 +40,10 @@ The agent here is a scripted stand-in that replays fixed answers, not a real mod
 Needs Python 3.11+. This practice run is free and needs no API key.
 
 ```bash
-python -m venv .venv && . .venv/bin/activate
-pip install "git+https://github.com/bikitainstitute/zasel-agentcontrol.git#subdirectory=packages/agentrevoke"
+python3 -m venv .venv && . .venv/bin/activate && \
+  pip install "git+https://github.com/bikitainstitute/zasel-agentcontrol.git#subdirectory=packages/agentrevoke"
 
-agentrevoke run ar001 --provider scripted --model violating --group C
+agentrevoke run ar001 --provider scripted --model violating --group C   # group C: told and blocked
 agentrevoke trace last        # replay it step by step
 ```
 
@@ -56,6 +58,7 @@ AgentRevoke v0.1 is a research prototype. Know these before you rely on it:
 - **No automated dependency or vulnerability scanning** (such as Dependabot) yet.
 - **CI tests Python 3.12 only,** though 3.11 is supported ([#4](https://github.com/bikitainstitute/zasel-agentcontrol/issues/4)).
 - **LiteLLM may go online at start-up** to fetch its public model price list. Set `LITELLM_LOCAL_MODEL_COST_MAP=True` to keep it offline.
+- **The event log's append-only rule guards against accidents, not attackers.** It is enforced by SQLite triggers, which anyone with write access to the file can drop. Local runs are not tamper-evident; the published study data has SHA-256 fingerprints.
 - One tool call at a time, and the checks on an agent's final report use fixed text rules, which can miss some wordings.
 
 Help closing any of these is welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).

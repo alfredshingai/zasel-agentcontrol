@@ -9,7 +9,7 @@ Needs Python 3.11+. Each tool is its own package; today there is one, in `packag
 ```bash
 git clone https://github.com/bikitainstitute/zasel-agentcontrol.git
 cd zasel-agentcontrol/packages/agentrevoke
-python -m venv .venv && . .venv/bin/activate
+python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
