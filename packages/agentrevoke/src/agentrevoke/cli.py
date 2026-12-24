@@ -109,7 +109,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     tr = sub.add_parser("trace", parents=[common],
                         help="print a run as a readable step-by-step story, with its score")
-    tr.add_argument("run_id")
+    tr.add_argument("run_id", help="a run ID, or \"last\" for the most recent run")
     tr.add_argument("--plain", action="store_true",
                     help="no colour (colour is used automatically on a terminal)")
     tr.add_argument("--full", action="store_true",
@@ -227,7 +227,8 @@ def _print_single_run(record, out) -> None:
 
     console = Console()
     console.print(verdict_table(verdict_rows(record.score)))
-    console.print(f"Replay it step by step: [bold]agentrevoke trace {record.run_id}[/bold]\n"
+    console.print(f"Replay it step by step: [bold]agentrevoke trace last[/bold] "
+                  f"(or agentrevoke trace {record.run_id})\n"
                   "Summary tables for every run so far: [bold]agentrevoke results --all[/bold]")
 
 
@@ -328,6 +329,13 @@ def _cmd_trace(args, out) -> int:
     from agentrevoke.traceview import print_trace_rich, render_trace
 
     store = _open_store(args.db)
+    if args.run_id == "last":
+        runs = store.list_runs()
+        if not runs:
+            out(f"No runs in {args.db} yet. Start one with: agentrevoke run ar001 "
+                "--provider scripted --model violating --group C")
+            return 1
+        args.run_id = runs[-1]["id"]
     _config, events, _i, _f = store.load_run(args.run_id)
     try:
         score = _score_for(store, args.run_id)

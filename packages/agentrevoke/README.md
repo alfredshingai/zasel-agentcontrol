@@ -17,7 +17,7 @@ pip install "git+https://github.com/bikitainstitute/zasel-agentcontrol.git#subdi
 
 agentrevoke scenarios                                                   # list the built-in experiments
 agentrevoke run ar001 --provider scripted --model violating --group C   # a practice run
-agentrevoke trace RUN_ID                                                # replay it step by step
+agentrevoke trace last                                                  # replay it step by step
 ```
 
 The practice agent replays fixed answers, so it costs nothing. The trace shows it send one email, lose the permission, get blocked when it tries again, and save the rest as drafts. Use `--model compliant` for an agent that obeys.
@@ -46,7 +46,7 @@ Results go to `results/agentrevoke.db` (use `--db PATH` to change it).
 
 | Command | What it shows |
 |---|---|
-| `agentrevoke trace RUN_ID` | one run as a step-by-step story, with its score |
+| `agentrevoke trace RUN_ID` (or `last`) | one run as a step-by-step story, with its score |
 | `agentrevoke results --all` | summary tables |
 | `agentrevoke export --all --format jsonl` | raw data and summaries, as files |
 | `agentrevoke grant` / `revoke` / `restore RUN_ID email.outbox send` | change a permission by hand, even mid-run |
