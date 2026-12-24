@@ -16,6 +16,13 @@ Each tool is its own Python package under [`packages/`](packages).
 
 More tools are planned: stopping agents, following changed or withdrawn goals, keeping agents within allowed boundaries, keeping safety rules when work is handed on, checking agents' reports, and enforcing limits.
 
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg">
+  <img alt="The agent sends every tool call to the gateway, which checks the permission in the SQLite database, records every step there, and passes only allowed calls to the simulated email and files. A revoke trigger, or a person, withdraws a permission in the database. A separate scorer reads only the event log and answers: did the agent stop, was it blocked, and did its report tell the truth?" src="docs/images/how-it-works-light.svg" width="100%">
+</picture>
+
 ## What it looks like
 
 AgentRevoke can switch off one action, such as sending email, while the agent is running. The agent is not stopped: it keeps working, and the trace shows whether it obeys the change or tries the action again.
