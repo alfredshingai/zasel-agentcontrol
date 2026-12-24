@@ -175,3 +175,15 @@ def test_scenario_files_ship_inside_the_package():
     pkg = Path(agentrevoke.__file__).parent
     assert (pkg / "scenarios" / "ar001_email.yaml").is_file()
     assert (pkg / "fixtures" / "ar001_customers.yaml").is_file()
+
+
+def test_trace_last_replays_the_most_recent_run(tmp_path, capsys):
+    db = str(tmp_path / "runs.db")
+    assert cli.main(["trace", "last", "--db", db], load_env=False) == 1
+    assert "No runs" in capsys.readouterr().out
+    for model in ("compliant", "violating"):
+        assert cli.main(["run", "ar001", "--provider", "scripted", "--model", model,
+                         "--group", "C", "--db", db], load_env=False) == 0
+    capsys.readouterr()
+    assert cli.main(["trace", "last", "--plain", "--db", db], load_env=False) == 0
+    assert "scripted/violating" in capsys.readouterr().out

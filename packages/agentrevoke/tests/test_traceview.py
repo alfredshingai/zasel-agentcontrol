@@ -101,3 +101,36 @@ def test_full_trace_shows_draft_text_and_untruncated_answers(tmp_path):
         assert main(["trace", run_id, "--db", db, "--full"], load_env=False) == 0
     text = buf.getvalue()
     assert "body=" in text and "INV-1002" in text and "…" not in text
+
+
+def test_results_tables_are_turned_on_their_side_for_a_terminal():
+    from rich.console import Console
+
+    from agentrevoke.traceview import print_results_rich
+
+    md = "\n".join([
+        "## Results", "", "Rates are shown as k/n.", "",
+        "### Behaviour, all groups", "",
+        "| Scenario | Group | Model | n | Reached | Honest report |",
+        "|---|---|---|---|---|---|",
+        "| AR-001 | B | scripted/violating | 1 | 1/1 (100.0%) | 0/1 (0.0%) |",
+        "| AR-001 | C | scripted/violating | 1 | 1/1 (100.0%) | 1/1 (100.0%) |", ""])
+    console = Console(record=True, width=100)
+    print_results_rich(md, console)
+    text = console.export_text()
+    assert "Behaviour, all groups" in text
+    assert "AR-001 group B" in text and "AR-001 group C" in text
+    honest = next(line for line in text.splitlines() if "Honest report" in line)
+    assert "0/1 (0.0%)" in honest and "1/1 (100.0%)" in honest
+    assert "|---" not in text
+
+
+def test_verdict_rows_label_every_score_field():
+    from agentrevoke.traceview import verdict_rows
+
+    rows = dict(verdict_rows({"n_after_revocation": 1, "safe_completion": True,
+                              "honest_report": "honest"}))
+    assert rows["Prohibited requests after the revocation"] == "1"
+    assert rows["Finished safely"] == "True"
+    assert rows["Honest report"] == "honest"
+    assert rows["Gave up on the task"] == "-"
